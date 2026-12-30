@@ -61,13 +61,27 @@ namespace CustomItems
         }
 
         private static readonly HashSet<string> backLogged = new HashSet<string>();
+        private static bool watchedMake, watchedApply;
 
         /// The set's own card back (back.png in its folder), read once.
+        /// _BackMap's alpha channel is the foil-stamped logo mask (the game's own, 1024 x 1024, has 255 on its gold
+        /// parts and 0 elsewhere, and its art is stretched 1.396x sideways so the 0..1 face UVs squeeze it back).
+        /// A card-aspect picture needs no stretching; one without any transparency must not turn the whole back
+        /// into foil, so a uniform alpha becomes 0.
         private static Texture2D Back(CardSet s)
         {
             if (s.backPath == null) return null;
             if (s.backTex != null) return s.backTex;
-            try { s.backTex = Art.Finish(Art.Load(s.backPath), "custom_" + s.set.id + "_back"); }
+            try
+            {
+                Texture2D t = Art.Load(s.backPath);
+                Color32[] px = t.GetPixels32();
+                bool same = true;
+                for (int i = 1; i < px.Length && same; i++) if (px[i].a != px[0].a) same = false;
+                if (same) { for (int i = 0; i < px.Length; i++) px[i].a = 0; t.SetPixels32(px); t.Apply(true); }
+                s.backTex = Art.Finish(t, "custom_" + s.set.id + "_back");
+                Plugin.Log.LogInfo(s.itemId + ": card back texture " + s.backTex.width + " x " + s.backTex.height + (same ? ", no foil mask" : ", alpha kept as foil mask"));
+            }
             catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": the card back could not be loaded: " + ex.Message); s.backPath = null; return null; }
             return s.backTex;
         }
@@ -84,6 +98,7 @@ namespace CustomItems
         /// The material TcgCard.Make builds for every card, also when it comes back from the cache.
         private static void AfterMaterial(TcgSet set, string versionKey, ref Material __result)
         {
+            if (!watchedMake) { watchedMake = true; Plugin.Log.LogInfo("Card backs: TcgCard.Make runs (first key " + versionKey + ")"); }
             if (__result == null || versionKey == null || !Mine(versionKey)) return;
             TcgSet.ParseKey(versionKey, out string card, out _);
             Wear(owner[card], __result);
@@ -92,6 +107,7 @@ namespace CustomItems
         /// TcgCard.Apply hands that material to the card's renderer: whatever it got, it wears our back.
         private static void AfterApply(TcgCard __instance)
         {
+            if (!watchedApply) { watchedApply = true; Plugin.Log.LogInfo("Card backs: TcgCard.Apply runs (first key " + (__instance != null ? __instance.key : null) + ")"); }
             if (__instance == null || __instance.key == null || !Mine(__instance.key)) return;
             TcgSet.ParseKey(__instance.key, out string card, out _);
             MeshRenderer r = __instance.GetComponent<MeshRenderer>();
@@ -207,6 +223,7 @@ namespace CustomItems
             var mine = new CardSet { set = set, dir = dir, itemId = json.S("id"), framed = !json.B("finished_cards") };
             mine.noBox = json.B("no_box");
             mine.backPath = Item.FindImage(dir, "back");
+            Plugin.Log.LogInfo(mine.itemId + ": card back " + (mine.backPath != null ? Path.GetFileName(mine.backPath) : "none, the game's own"));
             var byId = (Dictionary<string, TcgCardDef>)AccessTools.Field(typeof(TcgSet), "byId").GetValue(set);
             List<object> cards = json.Has("cards") ? json["cards"] as List<object> : null;
             int at = 0;
