@@ -86,7 +86,9 @@ namespace ItemMaker
         public string Name = "";
         public bool Cut { get; private set; }     // there was more than it looks through
         private string temp, root; private int dirs;
-        private const int MostDirs = 20000, MostItems = 2000; private const long MostBytes = 4000000000;
+        private const int MostDirs = 20000, MostItems = 2000;
+        // No size cap: a pack may be as large as the disk allows (was 4 GB).
+        private const long MostBytes = long.MaxValue;
         private static readonly string[] Pics = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
 
         public static Import Read(string path)
