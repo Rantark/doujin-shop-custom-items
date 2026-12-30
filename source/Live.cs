@@ -323,6 +323,10 @@ namespace CustomItems
                 if (ShopWorld.Extra.TryGetValue(TcgSingles.Id(p), out ProductData single) && single != null) single.prefab = null;
             TcgGame.RegisterData(now.set);
             TcgSingles.RegisterData(now.set);
+            int singles = 0, held = 0;
+            foreach (TcgPull p in now.set.AllVersions())
+                if (ShopWorld.Extra.TryGetValue(TcgSingles.Id(p), out ProductData d) && d != null) { singles++; if (d.prefab != null) held++; }
+            Plugin.Log.LogInfo(now.itemId + ": single card products " + singles + " of " + now.set.AllVersions().Count() + " in the world data, " + held + " with a holder model");
             Catalogue cat = Game?.state?.catalogue;
             if (cat == null) return;
             Line(TcgCatalogue.Pack(now.set));

@@ -50,6 +50,9 @@ namespace CustomItems
             // Single card products are copies of a template prefab; both hooks make sure a copy wears its own card.
             Watch(h, "TcgSingles.Template", () => h.Patch(AccessTools.Method(typeof(TcgSingles), "Template"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterTemplate))));
             Watch(h, "Product.OnEnable", () => h.Patch(AccessTools.Method(typeof(Product), "OnEnable"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterProductEnable))));
+            // A single card product needs its holder model (ShopWorld.Extra[id].prefab); without it the shop falls back
+            // to a placeholder cube, which is a missing shader in this game's URP build (flat magenta, card-holder sized).
+            Watch(h, "ShopWorld.SpawnProduct", () => h.Patch(AccessTools.Method(typeof(ShopWorld), nameof(ShopWorld.SpawnProduct)), new HarmonyMethod(typeof(CardSet), nameof(BeforeSpawn))));
         }
 
         private static void Watch(Harmony h, string what, Action patch)
@@ -159,11 +162,32 @@ namespace CustomItems
         {
             if (__result == null || loggedTemplate) return;
             TcgCard card = __result.GetComponentInChildren<TcgCard>(true);
-            if (card == null || card.key == null || !Mine(card.key)) return;
+            if (card == null || card.key == null || !card.key.StartsWith("cs")) return;
             loggedTemplate = true;
             MeshRenderer r = card.GetComponent<MeshRenderer>();
-            Plugin.Log.LogInfo("card singles: template " + __result.name + " card material " + (r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "null"));
+            Plugin.Log.LogInfo("card singles: template " + __result.name + " (" + card.key + ") card material " + (r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "null"));
         }
+
+        /// Before the shop spawns a single card product of ours, make sure its holder model exists.
+        /// Without ShopWorld.Extra[id].prefab the shop instantiates config.ProductPrefab(TcgSingle), which the game
+        /// has no prefab for, so it makes a placeholder cube: a flat magenta box the size of the card holder.
+        private static void BeforeSpawn([HarmonyArgument(0)] string id)
+        {
+            if (id == null || !id.StartsWith(TcgSingles.Prefix)) return;
+            string card = id.Substring(TcgSingles.Prefix.Length);
+            if (card.EndsWith("_p")) card = card.Substring(0, card.Length - 2);
+            if (!owner.TryGetValue(card, out CardSet s)) return;
+            ShopWorld.Extra.TryGetValue(id, out ProductData data);
+            if (data != null && data.prefab != null) return;
+            if (spawnLogged.Add(id))
+                Plugin.Log.LogInfo("card singles: " + id + " was about to spawn with " + (data == null ? "no product data" : "no holder model") + "; making the templates");
+            TcgSingles.RegisterData(s.set);
+            ShopWorld.Extra.TryGetValue(id, out data);
+            if (spawnLogged.Count == 1)
+                Plugin.Log.LogInfo("card singles: after making the templates " + id + " has " + (data == null ? "no product data" : data.prefab != null ? "holder model " + data.prefab.name : "still no holder model"));
+        }
+
+        private static readonly HashSet<string> spawnLogged = new HashSet<string>();
 
         /// A spawned single is a copy of that template; make sure its card wears its own material, not the blank one.
         private static void AfterProductEnable(Product __instance)
