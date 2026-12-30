@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using HarmonyLib;
 using Hshop;
+using Hshop.Game;
 using Hshop.Tcg;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -22,6 +23,9 @@ namespace CustomItems
         public string dir, itemId;
         private string pack, box;
         private bool framed;
+        private bool noBox;
+        private string backPath;
+        private Texture2D backTex;
         private Dictionary<string, string> files = new Dictionary<string, string>();   // card id -> its picture
 
         internal static readonly List<CardSet> all = new List<CardSet>();
@@ -38,6 +42,33 @@ namespace CustomItems
             h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.Load)), new HarmonyMethod(typeof(CardSet), nameof(BeforeLoad)));
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet)));
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload)));
+            h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox)));
+            h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.MaterialFor)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial)));
+        }
+
+        /// A set marked "no_box" sells single packs only: the game's box product is left out.
+        private static bool BeforeBox(TcgSet set, ref CatalogueItem __result)
+        {
+            if (set == null) return true;
+            Plugin.Prepare();
+            if (!all.Any(s => s.set == set && s.noBox)) return true;
+            __result = null;
+            return false;
+        }
+
+        /// Our cards wear their set's own back (back.png in the item folder) instead of the game's card back.
+        private static void AfterMaterial(TcgSet set, string versionKey, ref Material __result)
+        {
+            if (__result == null || versionKey == null || !Mine(versionKey)) return;
+            TcgSet.ParseKey(versionKey, out string card, out _);
+            CardSet s = owner[card];
+            if (s.backPath == null) return;
+            if (s.backTex == null)
+            {
+                try { s.backTex = Art.Finish(Art.Load(s.backPath), "custom_" + s.set.id + "_back"); }
+                catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": the card back was not loaded: " + ex.Message); s.backPath = null; return; }
+            }
+            if (__result.HasProperty("_BackMap")) __result.SetTexture("_BackMap", s.backTex);
         }
 
         private static void AfterShipped(ref IEnumerable<TcgSet> __result)
@@ -147,6 +178,8 @@ namespace CustomItems
             foreach (var kv in like.kinds) set.kinds[kv.Key] = kv.Value;
 
             var mine = new CardSet { set = set, dir = dir, itemId = json.S("id"), framed = !json.B("finished_cards") };
+            mine.noBox = json.B("no_box");
+            mine.backPath = Item.FindImage(dir, "back");
             var byId = (Dictionary<string, TcgCardDef>)AccessTools.Field(typeof(TcgSet), "byId").GetValue(set);
             List<object> cards = json.Has("cards") ? json["cards"] as List<object> : null;
             int at = 0;
