@@ -22,6 +22,7 @@ namespace CustomItems
         private static readonly RectInt Print = new RectInt(16, 16, 1011, 1173);  // the picture behind the charm
         private static readonly RectInt Band = new RectInt(1028, 264, 1004, 164); // the name band on the header card
         private static readonly RectInt Price = new RectInt(70, 1322, 420, 102);  // the price on the label card
+        private static readonly RectInt Seal = new RectInt(1085, 1189, 344, 232);  // the name sticker on the bag front
         private static readonly Vector2Int CardAt = new Vector2Int(500, 1310);    // plain colour of the label card
         private const float PxPerMetre = 12441f;    // the game's picture scale on the sheet: 1011 px = 81.3 mm
         private const float CharmHeight = .0864f;   // the printed charm, in metres (1075 px on the sheet)
@@ -165,8 +166,9 @@ namespace CustomItems
                 var px = (Color32[])template.Clone();
                 void Fill(RectInt r, Func<int, int, Color32> c) { for (int y = r.yMin; y < r.yMax; y++) for (int x = r.xMin; x < r.xMax; x++) px[(Size - 1 - y) * Size + x] = c(x, y); }
                 Color32 card = px[(Size - 1 - CardAt.y) * Size + CardAt.x];
-                Fill(Print, (x, y) => art.Card(x, y, card));
+                Fill(Print, (x, y) => art.Card(x, y, art.Pale));
                 Fill(Band, (x, y) => art.Accent);
+                Fill(Seal, (x, y) => art.Accent);
                 Fill(Price, (x, y) => card);
                 t.SetPixels32(px);
                 t.Apply(true);
@@ -176,7 +178,9 @@ namespace CustomItems
                     Graphics.Blit(t, rt);
                     RenderTexture.active = rt;
                     Font font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "Segoe UI", "Arial" }, 120);
-                    Title(font, string.IsNullOrEmpty(line.titleJa) ? line.titleEn : line.titleJa);
+                    string name = string.IsNullOrEmpty(line.titleJa) ? line.titleEn : line.titleJa;
+                    Title(font, name);
+                    Text(font, name, new Rect(Seal.x + 20, Seal.y + 16, Seal.width - 40, Seal.height - 32), 76, Color.white);
                     Text(font, "\u00A5" + line.retail, new Rect(Price.x, Price.y, Price.width, Price.height), 100, new Color(.09f, .09f, .1f));
                     Read(rt, t);
                     Object.Destroy(font);
@@ -265,7 +269,7 @@ namespace CustomItems
         private class StandArt
         {
             public readonly int w, h;
-            public readonly Color32 Accent;
+            public readonly Color32 Accent, Pale;
             private readonly int x0, y0, x1, y1;
             private readonly Color32[] px;   // rows from the bottom, as Unity keeps them
             private readonly float ax, ay, aw, ah;
@@ -297,6 +301,7 @@ namespace CustomItems
                     }
                 Charm.Accent(few, out byte r, out byte g, out byte b);
                 Accent = new Color32(r, g, b, 255);
+                Pale = Color32.Lerp(Accent, new Color32(255, 255, 255, 255), .8f);
             }
 
             private Color32 At(int x, int y)
