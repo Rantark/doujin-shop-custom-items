@@ -38,20 +38,26 @@ namespace CustomItems
 
         public static void Patch(Harmony h)
         {
-            h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.LoadShipped)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterShipped)));
-            h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.Load)), new HarmonyMethod(typeof(CardSet), nameof(BeforeLoad)));
-            h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet)));
-            h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload)));
-            h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox)));
+            // Every hook on its own: one whose parameter names do not match the game's method must not take the rest down.
+            Watch(h, "TcgSet.LoadShipped", () => h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.LoadShipped)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterShipped))));
+            Watch(h, "TcgSet.Load", () => h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.Load)), new HarmonyMethod(typeof(CardSet), nameof(BeforeLoad))));
+            Watch(h, "TcgLibrary.Get", () => h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet))));
+            Watch(h, "TcgLibrary.Preload", () => h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload))));
+            Watch(h, "TcgCatalogue.Box", () => h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox))));
             // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
-            try { h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))); }
-            catch (Exception ex) { Plugin.Log.LogError("Card backs: TcgCard.Make could not be watched: " + ex.Message); }
-            try { h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))); }
-            catch (Exception ex) { Plugin.Log.LogError("Card backs: TcgCard.Apply could not be watched: " + ex.Message); }
+            Watch(h, "TcgCard.Make", () => h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))));
+            Watch(h, "TcgCard.Apply", () => h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))));
+        }
+
+        private static void Watch(Harmony h, string what, Action patch)
+        {
+            try { patch(); }
+            catch (Exception ex) { Plugin.Log.LogError("Card sets: " + what + " could not be watched: " + ex.Message); }
         }
 
         /// A set marked "no_box" sells single packs only: the game's box product is left out.
-        private static bool BeforeBox(TcgSet set, ref CatalogueItem __result)
+        /// The argument is bound by position: 1.10.1 calls it `s`, older builds called it `set`.
+        private static bool BeforeBox([HarmonyArgument(0)] TcgSet set, ref CatalogueItem __result)
         {
             if (set == null) return true;
             Plugin.Prepare();
