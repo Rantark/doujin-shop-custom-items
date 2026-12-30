@@ -109,9 +109,11 @@ namespace CustomItems
                 }
             }
 
-            // CutoutMesh's shape y runs UP from the outline's foot (AlphaMask reads rows bottom-up).
-            Vector3 Pos(Vector3 p) => new Vector3(p.x, p.z, Foot + p.y);
-            Vector3 Nrm(Vector3 q) => new Vector3(q.x, q.z, -q.y);
+            // CutoutMesh's shape y runs UP from the outline's foot (AlphaMask reads rows bottom-up) and its front
+            // faces -Z. The prefab's front faces -Y with the viewer at -Y, so x has to turn around too, or the
+            // mapping would mirror the mesh and turn every triangle inside out (Unity culls the print).
+            Vector3 Pos(Vector3 p) => new Vector3(-p.x, p.z, Foot + p.y);
+            Vector3 Nrm(Vector3 q) => new Vector3(-q.x, q.z, q.y);
 
             void Add(Mesh m, int sub, int s, bool print)
             {
@@ -128,7 +130,7 @@ namespace CustomItems
                         {
                             map[o] = at = ov.Count;
                             ov.Add(Pos(mv[o])); on.Add(Nrm(mn.Length > 0 ? mn[o] : Vector3.back));
-                            ot.Add(mt.Length > 0 ? new Vector4(mt[o].x, mt[o].z, -mt[o].y, mt[o].w) : new Vector4(1f, 0f, 0f, -1f));
+                            ot.Add(mt.Length > 0 ? new Vector4(-mt[o].x, mt[o].z, mt[o].y, mt[o].w) : new Vector4(1f, 0f, 0f, 1f));
                             ouv.Add(print ? art.ToSheet(mu[o]) : mu[o]);
                         }
                         tris[s].Add(at);
@@ -340,7 +342,7 @@ namespace CustomItems
             /// A UV of our charm (u, v: 0..1 across the picture, V down) as a UV of the sheet.
             public Vector2 ToSheet(Vector2 uv)
             {
-                float x = ax + (1f - uv.x) * aw, y = ay + (1f - uv.y) * ah;   // uv v runs up, the sheet down
+                float x = ax + uv.x * aw, y = ay + (1f - uv.y) * ah;   // u right, v runs up while the sheet runs down
                 return new Vector2(x / Size, 1f - y / Size);
             }
         }

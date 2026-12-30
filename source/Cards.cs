@@ -44,7 +44,10 @@ namespace CustomItems
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload)));
             h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox)));
             // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
-            h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial)));
+            try { h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))); }
+            catch (Exception ex) { Plugin.Log.LogError("Card backs: TcgCard.Make could not be watched: " + ex.Message); }
+            try { h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))); }
+            catch (Exception ex) { Plugin.Log.LogError("Card backs: TcgCard.Apply could not be watched: " + ex.Message); }
         }
 
         /// A set marked "no_box" sells single packs only: the game's box product is left out.
@@ -57,19 +60,42 @@ namespace CustomItems
             return false;
         }
 
-        /// Our cards wear their set's own back (back.png in the item folder) instead of the game's card back.
+        private static readonly HashSet<string> backLogged = new HashSet<string>();
+
+        /// The set's own card back (back.png in its folder), read once.
+        private static Texture2D Back(CardSet s)
+        {
+            if (s.backPath == null) return null;
+            if (s.backTex != null) return s.backTex;
+            try { s.backTex = Art.Finish(Art.Load(s.backPath), "custom_" + s.set.id + "_back"); }
+            catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": the card back could not be loaded: " + ex.Message); s.backPath = null; return null; }
+            return s.backTex;
+        }
+
+        /// Puts the set's own picture on the back of a card material (_BackMap, the sheet's "Card back" map).
+        private static void Wear(CardSet s, Material m)
+        {
+            Texture2D t = Back(s);
+            if (m == null || t == null) return;
+            m.SetTexture("_BackMap", t);
+            if (backLogged.Add(s.set.id)) Plugin.Log.LogInfo(s.itemId + ": card back " + Path.GetFileName(s.backPath) + " on " + m.name);
+        }
+
+        /// The material TcgCard.Make builds for every card, also when it comes back from the cache.
         private static void AfterMaterial(TcgSet set, string versionKey, ref Material __result)
         {
             if (__result == null || versionKey == null || !Mine(versionKey)) return;
             TcgSet.ParseKey(versionKey, out string card, out _);
-            CardSet s = owner[card];
-            if (s.backPath == null) return;
-            if (s.backTex == null)
-            {
-                try { s.backTex = Art.Finish(Art.Load(s.backPath), "custom_" + s.set.id + "_back"); }
-                catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": the card back was not loaded: " + ex.Message); s.backPath = null; return; }
-            }
-            if (__result.HasProperty("_BackMap")) __result.SetTexture("_BackMap", s.backTex);
+            Wear(owner[card], __result);
+        }
+
+        /// TcgCard.Apply hands that material to the card's renderer: whatever it got, it wears our back.
+        private static void AfterApply(TcgCard __instance)
+        {
+            if (__instance == null || __instance.key == null || !Mine(__instance.key)) return;
+            TcgSet.ParseKey(__instance.key, out string card, out _);
+            MeshRenderer r = __instance.GetComponent<MeshRenderer>();
+            if (r != null && r.sharedMaterial != null) Wear(owner[card], r.sharedMaterial);
         }
 
         private static void AfterShipped(ref IEnumerable<TcgSet> __result)
