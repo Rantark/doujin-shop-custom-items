@@ -47,6 +47,9 @@ namespace CustomItems
             // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
             Watch(h, "TcgCard.Make", () => h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))));
             Watch(h, "TcgCard.Apply", () => h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))));
+            // Single card products are copies of a template prefab; both hooks make sure a copy wears its own card.
+            Watch(h, "TcgSingles.Template", () => h.Patch(AccessTools.Method(typeof(TcgSingles), "Template"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterTemplate))));
+            Watch(h, "Product.OnEnable", () => h.Patch(AccessTools.Method(typeof(Product), "OnEnable"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterProductEnable))));
         }
 
         private static void Watch(Harmony h, string what, Action patch)
@@ -110,6 +113,9 @@ namespace CustomItems
             Wear(owner[card], __result);
         }
 
+        private static readonly HashSet<string> singleLogged = new HashSet<string>();
+        private static bool loggedTemplate;
+
         /// TcgCard.Apply hands that material to the card's renderer: whatever it got, it wears our back.
         private static void AfterApply(TcgCard __instance)
         {
@@ -117,7 +123,59 @@ namespace CustomItems
             if (__instance == null || __instance.key == null || !Mine(__instance.key)) return;
             TcgSet.ParseKey(__instance.key, out string card, out _);
             MeshRenderer r = __instance.GetComponent<MeshRenderer>();
+            // A single card product is a copy of a template whose renderer still holds the template material.
+            if (r != null && (r.sharedMaterial == null || r.sharedMaterial.name == "TcgCard_template"))
+            {
+                TcgSet s = TcgSet.Load(__instance.setId);
+                if (s != null) r.sharedMaterial = TcgCard.MaterialFor(s, __instance.key);
+            }
             if (r != null && r.sharedMaterial != null) Wear(owner[card], r.sharedMaterial);
+            string single = SingleRoot(__instance);
+            if (single != null && singleLogged.Add(__instance.key))
+                Plugin.Log.LogInfo("card singles: " + __instance.key + " in " + single + " got " + Seen(r));
+        }
+
+        private static string Seen(MeshRenderer r)
+        {
+            if (r == null) return "no renderer";
+            Material m = r.sharedMaterial;
+            if (m == null) return "no material";
+            string shader = m.shader != null ? m.shader.name : "no shader";
+            bool front = m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null;
+            return m.name + " (" + shader + ", front " + (front ? "set" : "missing") + ")";
+        }
+
+        /// The name of the single card product a TcgCard sits in, if any.
+        private static string SingleRoot(TcgCard card)
+        {
+            Transform t = card.transform;
+            for (int i = 0; i < 4 && t != null; i++, t = t.parent)
+                if (t.name.StartsWith(TcgSingles.Prefix)) return t.name;
+            return null;
+        }
+
+        /// The single-card template is built with the blank template material and is never shown itself.
+        private static void AfterTemplate(GameObject __result)
+        {
+            if (__result == null || loggedTemplate) return;
+            TcgCard card = __result.GetComponentInChildren<TcgCard>(true);
+            if (card == null || card.key == null || !Mine(card.key)) return;
+            loggedTemplate = true;
+            MeshRenderer r = card.GetComponent<MeshRenderer>();
+            Plugin.Log.LogInfo("card singles: template " + __result.name + " card material " + (r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "null"));
+        }
+
+        /// A spawned single is a copy of that template; make sure its card wears its own material, not the blank one.
+        private static void AfterProductEnable(Product __instance)
+        {
+            if (__instance == null || __instance.format != ProductFormat.TcgSingle) return;
+            TcgCard card = __instance.GetComponentInChildren<TcgCard>(true);
+            if (card == null || card.key == null || !Mine(card.key)) return;
+            MeshRenderer r = card.GetComponent<MeshRenderer>();
+            if (r == null || (r.sharedMaterial != null && r.sharedMaterial.name != "TcgCard_template")) return;
+            card.Apply();
+            if (singleLogged.Add(card.key))
+                Plugin.Log.LogInfo("card singles: " + card.key + " spawned with the template material, now " + (r.sharedMaterial != null ? r.sharedMaterial.name : "nothing"));
         }
 
         private static void AfterShipped(ref IEnumerable<TcgSet> __result)
