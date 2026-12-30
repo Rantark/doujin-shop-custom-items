@@ -26,7 +26,7 @@ namespace ItemMaker
         private readonly TextBlock title, empty, hint, error;
         private readonly WrapPanel tiles = new WrapPanel();
         private readonly StackPanel form = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
-        private readonly CheckBox finished;
+        private readonly CheckBox finished, packsOnly;
         private readonly Button add;
         private bool Cards => item().Format.Id == Sets.Cards;
 
@@ -58,6 +58,9 @@ namespace ItemMaker
             finished = new CheckBox { Margin = new Thickness(0, 12, 0, 0), Content = "My pictures are finished cards, so don't add a frame" };
             finished.Click += (s, e) => { item().Finished = finished.IsChecked == true; Changed(); Refresh(); };
             Children.Add(finished);
+            packsOnly = new CheckBox { Margin = new Thickness(0, 10, 0, 0), Content = "Sell single packs only, without the booster box" };
+            packsOnly.Click += (s, e) => { item().NoBox = packsOnly.IsChecked == true; Changed(); Refresh(); };
+            Children.Add(packsOnly);
             Children.Add(form);
         }
 
@@ -115,6 +118,8 @@ namespace ItemMaker
             empty.Visibility = it.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             finished.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
             finished.IsChecked = it.Finished;
+            packsOnly.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
+            packsOnly.IsChecked = it.NoBox;
             hint.Text = cards ? (it.Finished ? "Best size: 756 x 1056. PNG or JPG." : "Any picture works, the middle of it is shown. The frame, name and numbers are drawn for you.") + " A pack holds 5 cards, so a set needs at least 5."
                 : it.Kind == "badge" ? "The middle of each picture is printed on a round badge. The game's own series have 6 prizes."
                 : it.Kind == "minifig" ? "A prize with a 3D model becomes a small figure, one with only a picture an acrylic stand. The game's own series have 6 prizes."

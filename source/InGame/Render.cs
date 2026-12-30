@@ -199,8 +199,8 @@ namespace ItemMaker
             tip = Down(it);
             if (f.IsSet) { model = Series(it, Entry, Side); Hint = f.Id == Sets.Cards ? "Add pictures to see your cards here" : "Add pictures to see your prizes here"; return; }
             bool ready = it.UsesShape ? it.Shape != null : it.Cover != null;
-            Hint = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Id == CustomItems.Shared.Charm.Id ? "Add a picture to see it here" : "Add a cover to see your item here";
-            model = f.Id == CustomItems.Shared.Charm.Id ? (ready ? Keychain(it, Packed) : null) : Build(it, out _);
+            Hint = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Silhouette ? "Add a picture to see it here" : "Add a cover to see your item here";
+            model = f.Silhouette ? (ready ? Silhouette(it, Packed) : null) : Build(it, out _);
         }
 
         /// `ready` false: products are shown blank as long as there is no picture.

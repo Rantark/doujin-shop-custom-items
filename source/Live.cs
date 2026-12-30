@@ -195,7 +195,7 @@ namespace CustomItems
         private static CatalogueItem Line(CatalogueItem line)
         {
             Catalogue cat = Game?.state?.catalogue;
-            if (cat == null) return line;
+            if (cat == null || line == null) return line;
             CatalogueItem had = cat.Get(line.id);
             if (had == null) { cat.Add(line); return line; }
             Price(Game.state, had);
@@ -326,7 +326,8 @@ namespace CustomItems
             Catalogue cat = Game?.state?.catalogue;
             if (cat == null) return;
             Line(TcgCatalogue.Pack(now.set));
-            Line(TcgCatalogue.Box(now.set));
+            CatalogueItem box = TcgCatalogue.Box(now.set);
+            if (box != null) Line(box); else cat.Hide(TcgCatalogue.BoxId(now.set));   // a "no_box" set has no booster box
             foreach (TcgPull p in now.set.AllVersions())
             {
                 CatalogueItem line = TcgSingles.Item(now.set, p), own = cat.Get(line.id);

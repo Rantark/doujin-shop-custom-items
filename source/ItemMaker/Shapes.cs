@@ -257,8 +257,75 @@ namespace ItemMaker
             return g;
         }
 
+        /// The picture's shape in clear acrylic: a keychain charm, or an acrylic stand on its base.
+        private static Model3DGroup Silhouette(Item it, bool packed) => it.Format.Id == "acrylic_stand" ? Stand(it, packed) : Keychain(it, packed);
+
+        /// The acrylic stand: the picture's shape in clear acrylic on a base, or the whole pack as it hangs in the shop.
+        private static Model3DGroup Stand(Item it, bool packed)
+        {
+            Charm c = it.Cover.StandCharm;                            // the same cut, without the hole for a ring
+            double s = .0864 / Math.Max(.001, c.Height);              // the slab is 86.4 mm tall, like the mod builds it
+            double foot = c.Low * s, top = foot + .0864, baseH = .0075;
+            double wide = Math.Max(c.Width * s, packed ? .066 : 0);
+            double low = packed ? foot - .008 : foot - baseH, high = packed ? top + .046 : top;
+            double k = 1.72 / Math.Max(high - low, wide * 1.25), my = (high + low) / 2;
+            Point3D P(double x, double y, double z) => new Point3D(x * k, (y - my) * k, z * k);
+            var g = new Model3DGroup();
+            void Add(MeshGeometry3D m, Material mat, bool both = false) { m.Freeze(); g.Children.Add(new GeometryModel3D(m, mat) { BackMaterial = both ? mat : null }); }
+            MeshGeometry3D Mesh(Charm.Part p)
+            {
+                var m = new MeshGeometry3D();
+                for (int i = 0; i < p.Pos.Count / 3; i++)
+                {
+                    m.Positions.Add(P(p.Pos[i * 3] * s, p.Pos[i * 3 + 1] * s, p.Pos[i * 3 + 2]));
+                    m.Normals.Add(new Vector3D(p.Nrm[i * 3], p.Nrm[i * 3 + 1], p.Nrm[i * 3 + 2]));
+                    m.TextureCoordinates.Add(new Point(p.Uv[i * 2], p.Uv[i * 2 + 1]));
+                }
+                m.TriangleIndices = new Int32Collection(p.Tri);
+                return m;
+            }
+            Material Plain(byte a, byte r, byte gr, byte b) => new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(a, r, gr, b)));
+
+            // Solid things first: what is see-through only shows what was drawn before it.
+            var pic = new ImageBrush(it.Cover.Print) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1) };
+            RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
+            Add(Mesh(c.Print), new DiffuseMaterial(pic));
+            Add(Mesh(c.Back), Plain(255, 246, 244, 244));
+            if (!packed)
+            {
+                // the clear base the plate stands in
+                double hx = Math.Max(.028, c.Width * s * .82) / 2, hy = baseH / 2, hz = .03 / 2, cx = 0, cy = foot - baseH / 2, cz = .006;
+                Brush glass = new SolidColorBrush(Color.FromArgb(150, 222, 240, 246));
+                Face(g, glass, P(cx - hx, cy + hy, cz + hz), P(cx - hx, cy - hy, cz + hz), P(cx + hx, cy - hy, cz + hz), P(cx + hx, cy + hy, cz + hz));
+                Face(g, glass, P(cx + hx, cy + hy, cz - hz), P(cx + hx, cy - hy, cz - hz), P(cx - hx, cy - hy, cz - hz), P(cx - hx, cy + hy, cz - hz));
+                Face(g, glass, P(cx + hx, cy + hy, cz + hz), P(cx + hx, cy - hy, cz + hz), P(cx + hx, cy - hy, cz - hz), P(cx + hx, cy + hy, cz - hz));
+                Face(g, glass, P(cx - hx, cy + hy, cz - hz), P(cx - hx, cy - hy, cz - hz), P(cx - hx, cy - hy, cz + hz), P(cx - hx, cy + hy, cz + hz));
+                Face(g, glass, P(cx - hx, cy + hy, cz - hz), P(cx - hx, cy + hy, cz + hz), P(cx + hx, cy + hy, cz + hz), P(cx + hx, cy + hy, cz - hz));
+                Face(g, glass, P(cx - hx, cy - hy, cz + hz), P(cx - hx, cy - hy, cz - hz), P(cx + hx, cy - hy, cz - hz), P(cx + hx, cy - hy, cz + hz));
+            }
+            var clear = new MaterialGroup();
+            clear.Children.Add(Plain(40, 214, 236, 244)); clear.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 25));
+            var rim = new MaterialGroup();
+            rim.Children.Add(Plain(170, 226, 243, 248)); rim.Children.Add(new SpecularMaterial(Brushes.White, 18));
+            Add(Mesh(c.Edge), rim, true);
+            Add(Mesh(c.Faces), clear);
+            if (packed)
+            {
+                Brush card = new ImageBrush(Card(it, "\u30A2\u30AF\u30EA\u30EB\u30B9\u30BF\u30F3\u30C9")) { Stretch = Stretch.Fill };
+                Face(g, card, P(-.033, high, .0003), P(-.033, high - .046, .0003), P(.033, high - .046, .0003), P(.033, high, .0003));
+                Face(g, Ui.Brush("#F2F1ED"), P(.033, high, -.0003), P(.033, high - .046, -.0003), P(-.033, high - .046, -.0003), P(-.033, high, -.0003));
+                Brush film = new SolidColorBrush(Color.FromArgb(46, 196, 205, 226)), seam = new SolidColorBrush(Color.FromArgb(90, 206, 208, 226));
+                foreach (int sd in new[] { 1, -1 })
+                {
+                    void Strip(Brush b, double x0, double x1, double y0, double y1) { x0 *= sd; x1 *= sd; double z = sd * .006; Face(g, b, P(x0, y1, z), P(x0, y0, z), P(x1, y0, z), P(x1, y1, z)); }
+                    Strip(film, -.0295, .0295, low, high); Strip(seam, -.033, -.0295, low, high); Strip(seam, .0295, .033, low, high);
+                }
+            }
+            return g;
+        }
+
         /// The header card, with the title where the mod prints it.
-        private static BitmapSource Card(Item it)
+        private static BitmapSource Card(Item it, string headline = "\u30A2\u30AF\u30EA\u30EB\u30AD\u30FC\u30DB\u30EB\u30C0\u30FC")
         {
             const double w = 640, h = 446;
             var v = new DrawingVisual();
@@ -276,7 +343,7 @@ namespace ItemMaker
                     d.DrawText(t, new Point(0, 0));
                     d.Pop();
                 }
-                Text("アクリルキーホルダー", 46, FontWeights.SemiBold, Ui.Brush("#413733"), h * .24, w * .8);
+                Text(headline, 46, FontWeights.SemiBold, Ui.Brush("#413733"), h * .24, w * .8);
                 string title = it.TitleJa.Length > 0 ? it.TitleJa : it.Title;
                 int cut = -1;
                 if (title.Length > 18) for (int i = 1; i < title.Length - 1; i++) if (title[i] == ' ' && (cut < 0 || Math.Abs(i - title.Length / 2) < Math.Abs(cut - title.Length / 2))) cut = i;
@@ -302,6 +369,7 @@ namespace ItemMaker
                 if (it.Kind == "minifig" && e.Shape != null) return Build(Figure(e), out _);
                 if (e.Art == null) return null;
                 if (it.Kind == "badge") return Badge(e.Art);
+                if (it.Kind == "acst") return Stand(new Item { Format = Format.Get("acrylic_stand"), Cover = e.Art }, false);
                 bool hangs = it.Kind == "keychain" || it.Kind == "strap";
                 var one = new Item { Format = Format.Get(hangs ? CustomItems.Shared.Charm.Id : "cutout"), Cover = e.Art };
                 return hangs ? Keychain(one, false) : Decoration(one);
@@ -315,6 +383,9 @@ namespace ItemMaker
                 Brush pack = Ui.Crop(Prints.Pack(it), .414 / .474);
                 foreach (int s in new[] { 1, -1 }) Face(g, pack, new Point3D(s * .781, .474, s * .414), new Point3D(s * .781, -.474, s * .414), new Point3D(s * .781, -.474, s * -.414), new Point3D(s * .781, .474, s * -.414));
             }
+            else if (side == "Back" && it.Back != null)
+                // the back of the cards: the set's own picture, or the picture from its item folder (back.png)
+                Slab(g, .6, .838, .006, Print(it.Back.Image), navy, Brushes.White);
             else
             {
                 if (e == null || e.Art == null) return null;

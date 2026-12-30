@@ -28,7 +28,7 @@ namespace CustomItems.Maker
         private PcAppBar bar;
         private VisualElement list, types, decor, sets, modelRow, modelMenu, shapeBox, setBox, slots, pagesBox, pages, sizeBox, codeCol, circleCol, seriesBox, ratings, tagsBox, tags, turnPrices, priceBoxes, wholesaleCol, lookBox, moreBox, actions, notice, sides, facts, stage;
         private Label heading, noticeText, modelLabel, modelHint, shapeName, shapeInfo, shapeError, picturesTitle, coverError, coverHint, pagesTitle, pagesEmpty, sizeHint, titleError, idError, seriesHint, retailLabel, priceHint, status, stageHint, sumTitle, sumCircle, ratingTitle, listEmpty;
-        private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit;
+        private Button toggle, modelPick, shapeChoose, shapeRemove, more, save, visit, packsOnly; private Action<bool> showPacksOnly;
         private Box title, itemId, titleJa, circle, code, series, tag, retail, wholesale, fromDay; private Label dayHint;
         private Auto turn, height, look, hype, quality;
         private readonly List<Auto> appeal = new List<Auto>();
@@ -135,6 +135,7 @@ namespace CustomItems.Maker
             cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
             cover.Enlarge = () => Enlarge("cover"); spine.Enlarge = () => Enlarge("spine"); back.Enlarge = () => Enlarge("back");
             f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
+            packsOnly = Check("Sell single packs only, without the booster box", v => { Item.NoBox = v; Touch(); }, out showPacksOnly); packsOnly.Show(false); f.Add(packsOnly.Gap(4));
 
             pagesTitle = Caption("").Gap(); pagesTitle.style.flexGrow = 1;
             f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true, f2 => AddPages(f2)))),
@@ -338,7 +339,7 @@ namespace CustomItems.Maker
             foreach (Choice r in sides.Children())
             {
                 string n = (string)r.Tag, of = n == "Prize" || n == "Machine card" ? Sets.Gacha : n == "Card" || n == "Pack" || n == "Box" ? Sets.Cards : null;
-                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && (!f.Spine || f.CardShape > 0) || n == "In its pack" && f.Id != Charm.Id || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
+                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && (!f.Spine || f.CardShape > 0) || n == "In its pack" && !f.Silhouette || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
             }
             NoSide();
             preview.Packed = false; preview.Side = First;
@@ -434,8 +435,8 @@ namespace CustomItems.Maker
         private void SetPicture(string path, Action<Pic> set, double angle) => Try("", () => SetPicture(Pic.Load(path), set, angle));
         private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
-            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
-            if (Item.Format.Id == Charm.Id)
+            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Id == Sets.Cards ? (Item.Back == p ? "Back" : "Pack") : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
+            if (Item.Format.Silhouette)
                 try { var c = p.Charm; }
                 catch (Exception ex) { throw new Exception("That picture cannot be used: " + ex.Message + "."); }
             set(p); Touch(); ShowPictures(); NoSide(); TurnTo(angle);
@@ -452,15 +453,25 @@ namespace CustomItems.Maker
             if (f.IsSet)
             {
                 bool cards = f.Id == Sets.Cards;
-                picturesTitle.text = cards ? "Pack and box" : "Machine card";
+                picturesTitle.text = cards ? (Item.NoBox ? "Pack" : "Pack and box") : "Machine card";
                 cover.Rename(cards ? "Pack picture" : "Banner picture", cards ? "Taken from your rarest card. Click to choose another picture" : "Made from your prizes. Click to choose a wide picture instead");
                 if (cards) cover.Show(Item.Cover, 236 * 832 / 1324f, 236); else cover.Show(Item.Cover, 440, 440 * 352 / 1024f);
-                coverHint.text = cards ? "Printed on the booster pack and the booster box, with your title over it. Best size: 832 x 1324." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
+                coverHint.text = cards ? (Item.NoBox ? "Printed on the booster pack" : "Printed on the booster pack and the booster box") + ", with your title over it. Best size: 832 x 1324." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
                 Fail(coverError, null);
+                if (cards)
+                {
+                    // the back of the cards: a picture kept as back.png in the item's folder
+                    back.Show(true); back.Rename("Card back", Item.Back == null ? "Shown on the back of every card. Click to choose a picture" : "Click to choose another picture");
+                    back.Show(Item.Back, 119, 166);
+                    if (Item.Back == null) coverHint.text += " Your cards wear the game's own back until you add a card back. Best size: 756 x 1056.";
+                }
+                else back.Show(false);
+                packsOnly.Show(cards); if (cards) showPacksOnly(Item.NoBox);
                 SetSide(preview.Side ?? First); ShowSeries(); ShowSize();
                 return;
             }
-            double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Id == Charm.Id;
+            packsOnly.Show(false);
+            double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Silhouette;
             if (key && Item.Cover != null)
                 try { var c = Item.Cover.Charm; }
                 catch (Exception ex) { Item.Cover = null; Fail(coverError, "That picture cannot be used: " + ex.Message + "."); }
@@ -474,7 +485,7 @@ namespace CustomItems.Maker
                 cover.Show(Item.Cover, (float)w, (float)h);
                 if (Item.PictureReady) Fail(coverError, null);
                 bool solid = Item.Cover != null && Item.Cover.Outline.X.Length == 4;
-                coverHint.text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
+                coverHint.text = key ? (f.Id == "acrylic_stand" ? StandHint() : KeyHint()) : shape ? "This is what the store shows. PNG or JPG."
                     : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
                     : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge." : f.IsSurface ? Facts.SurfaceHint(Item) : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
                 preview.Show(Item); Redraw(); ShowSize();
@@ -505,6 +516,16 @@ namespace CustomItems.Maker
             return (c.Solid ? "This picture has no see-through background, so the charm is a plain rectangle. For a cut shape, use a PNG with a transparent background."
                 : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
                 : "Cut out around your picture, in clear acrylic with a thin white border.") + " The charm is " + N(c.Width) + " x " + N(c.Height) + " cm.";
+        }
+
+        private string StandHint()
+        {
+            if (Item.Cover == null) return "The stand is cut out around your picture, in clear acrylic on a base. Your title goes on the header card of its pack.";
+            Charm c = Item.Cover.StandCharm; string N(double v) => Math.Round(v * 100, 1).ToString(CultureInfo.InvariantCulture);
+            double h = 8.64, w = h * c.Width / Math.Max(.001, c.Height);
+            return (c.Solid ? "This picture has no see-through background, so the stand is a plain rectangle. For a cut shape, use a PNG with a transparent background."
+                : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
+                : "Cut out around your picture, in clear acrylic on a base, with a thin white border.") + " The stand is " + N(w) + " x " + N(h) + " cm.";
         }
 
         public void AddPages(string[] files)
@@ -608,7 +629,7 @@ namespace CustomItems.Maker
             }
             else
             {
-                bool plain = Item.Format.Decor != null || Item.Format.Id == Charm.Id, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null;
+                bool plain = Item.Format.Decor != null || Item.Format.Silhouette, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null;
                 Fail(shapeError, noShape ? "Add a 3D model file." : null);
                 Fail(coverError, noPicture ? (plain ? "Add a picture. There is nothing to show without one." : "Add a cover picture. The game cannot show the item without one.") : null);
                 if (noShape || noPicture || noTitle)

@@ -36,6 +36,8 @@ namespace ItemMaker
             return this;
         }
         public bool IsSet => Id == Sets.Gacha || Id == Sets.Cards;   // many prizes or cards in one item
+        /// Keychains and acrylic stands: a picture with a see-through background, cut to its own shape.
+        public bool Silhouette => Id == Charm.Id || Id == "acrylic_stand";
 
         public static readonly Format[] All =
         {
@@ -163,15 +165,18 @@ namespace ItemMaker
                 return tint.Value;
             }
         }
-        private Charm charm;
+        private Charm charm, standCharm;
         private BitmapSource print;
         private System.Windows.Media.Color accent;
         /// The keychain charm the mod makes from this picture. Fails when all of it is see-through.
-        public Charm Charm
+        public Charm Charm => CharmOf(true);
+        /// The same cut as a stand: no tab with a hole, since an acrylic stand has no ring.
+        public Charm StandCharm => CharmOf(false);
+        private Charm CharmOf(bool hole)
         {
-            get
             {
-                if (charm != null) return charm;
+                if (charm == null)
+                {
                 double k = Math.Min(1, 512.0 / Math.Max(Image.PixelWidth, Image.PixelHeight));
                 byte[] px = Small(k, out int w, out int h);
                 var alpha = new byte[w * h];
@@ -192,7 +197,19 @@ namespace ItemMaker
                 var r = new RenderTargetBitmap((int)pw, (int)ph, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                 r.Render(v); r.Freeze();
                 print = r;
-                return charm = c;
+                charm = c;
+                if (!hole) return charm;
+                }
+                if (hole) return charm;
+                if (standCharm == null)
+                {
+                    double k = Math.Min(1, 512.0 / Math.Max(Image.PixelWidth, Image.PixelHeight));
+                    byte[] px = Small(k, out int w, out int h);
+                    var alpha = new byte[w * h];
+                    for (int i = 0; i < alpha.Length; i++) alpha[i] = px[i * 4 + 3];
+                    standCharm = Charm.Make(alpha, w, h, false);
+                }
+                return standCharm;
             }
         }
         public BitmapSource Print => Charm != null ? print : null;
@@ -555,6 +572,7 @@ namespace ItemMaker
         public List<Entry> Entries = new List<Entry>();
         public string Kind = "keychain", Code = "";
         public bool Finished;                 // the pictures are complete cards
+        public bool NoBox;                    // card sets: single packs only, no booster box
         public string PrintsFrom;             // a copy takes those pictures along from here
         private bool ownPrints;               // header, pack or box drawn by hand: never replaced
         public int Next;                      // the number the next prize or card gets
@@ -567,7 +585,7 @@ namespace ItemMaker
 
         private static readonly string[] Known = { "id", "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "no_box", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
 
         public static Item Load(string dir, bool pictures)
         {
@@ -689,7 +707,7 @@ namespace ItemMaker
         private void ReadEntries()
         {
             Kind = Sets.KindOf(Text(Any("kind"))); Code = Text(Any("code")).ToUpperInvariant();
-            Finished = Any("finished_cards") is bool b && b;
+            Finished = Any("finished_cards") is bool b && b; NoBox = Any("no_box") is bool nb && nb;
             if (Format.Id == Sets.Gacha) Retail = Sets.Prices.OrderBy(p => Math.Abs(p - (Num(Any("price", "retail")) ?? 300))).First();
             int at = 0;
             foreach (var d in ((Any(Format.Id == Sets.Gacha ? "prizes" : "cards") as object[]) ?? new object[0]).OfType<Dictionary<string, object>>())
@@ -837,7 +855,7 @@ namespace ItemMaker
             {
                 bool cards = Format.Id == Sets.Cards;
                 foreach (string k in new[] { "series", "tags", "hype", "quality", "limited", "appeal", "wholesale" }) o.Remove(k);
-                if (cards) { o.Remove("circle"); o["code"] = CodeOrUsual; if (Finished) o["finished_cards"] = true; }
+                if (cards) { o.Remove("circle"); o["code"] = CodeOrUsual; if (Finished) o["finished_cards"] = true; if (NoBox) o["no_box"] = true; }
                 else { o.Remove("retail"); o["price"] = Retail ?? 300; o["kind"] = Kind; }
                 if (!ownPrints) o["auto_prints"] = true;
                 o["next_no"] = Next;

@@ -41,7 +41,8 @@ namespace CustomItems.Shared
         private double ox, oy;
 
         /// alpha: iw x ih values, first row at the top. About 500 on the longer side is plenty.
-        public static Charm Make(byte[] alpha, int iw, int ih)
+        /// `hole` false leaves out the tab with the hole: an acrylic stand has no ring to hang it by.
+        public static Charm Make(byte[] alpha, int iw, int ih, bool hole = true)
         {
             var on = alpha.Select(a => a > 127).ToArray();
             int[] piece = Outline.Pieces(on, iw, ih, out int[] sizes);
@@ -49,10 +50,11 @@ namespace CustomItems.Shared
             if (all == 0) throw new Exception("the picture is empty: every part of it is see-through");
             // Specks of dust would otherwise count as the edge of the picture.
             for (int i = 0; i < on.Length; i++) if (on[i] && sizes[piece[i]] < all * .0004) on[i] = false;
-            var c = new Charm { Solid = on.All(x => x) };
+            var c = new Charm { Solid = on.All(x => x), noHole = !hole };
             for (int bay = 0; !c.Cut(on, iw, ih, Bays[bay], bay == Bays.Length - 1); bay = (bay + 1) % Bays.Length) { }
             return c;
         }
+        private bool noHole;
 
         /// False when it does not hold together. With `drop` the loose pieces are then taken out of `on`, to cut it again at the size that fits the rest.
         private bool Cut(bool[] on, int iw, int ih, double bay, bool drop)
@@ -109,12 +111,16 @@ namespace CustomItems.Shared
                 if (cost < bestCost) { bestCost = cost; hx = x; hy = up[x]; }
             }
 
-            double tab = (Hole + Wall) / Cell;
-            var tabbed = (double[])d.Clone();
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tabbed[y * w + x] = Math.Min(tabbed[y * w + x], Math.Sqrt((x - hx) * (x - hx) + (y - hy) * (y - hy)) - tab + (Border + Margin) / Cell);
-            slab = Body(tabbed, bay);
-            int[] ground = Outline.Pieces(slab.Select(v => v <= 0).ToArray(), w, h, out _);
-            for (int i = 0; i < slab.Length; i++) if (slab[i] <= 0 && ground[i] != ground[0]) slab[i] = 1;   // gaps in the slab are filled
+            if (noHole) slab = Body(d, bay);
+            else
+            {
+                double tab = (Hole + Wall) / Cell;
+                var tabbed = (double[])d.Clone();
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tabbed[y * w + x] = Math.Min(tabbed[y * w + x], Math.Sqrt((x - hx) * (x - hx) + (y - hy) * (y - hy)) - tab + (Border + Margin) / Cell);
+                slab = Body(tabbed, bay);
+                int[] ground = Outline.Pieces(slab.Select(v => v <= 0).ToArray(), w, h, out _);
+                for (int i = 0; i < slab.Length; i++) if (slab[i] <= 0 && ground[i] != ground[0]) slab[i] = 1;   // gaps in the slab are filled
+            }
             print = d.Select(v => Border / Cell - v).ToArray();
 
             List<double[]> outer = Around(slab).Where(l => Area(l) > 0).OrderByDescending(Area).First();
@@ -135,11 +141,12 @@ namespace CustomItems.Shared
             {
                 double fine = far ? 1.6 : .3;
                 List<double[]> rim = Outline.Simplify(outer, fine);
-                List<double[]> hole = Enumerable.Range(0, far ? 8 : 28).Select(i => -i * 2 * Math.PI / (far ? 8 : 28)).Select(a => new[] { hx + Math.Cos(a) * Hole / Cell, hy + Math.Sin(a) * Hole / Cell }).ToList();
+                List<double[]> hole = noHole ? null : Enumerable.Range(0, far ? 8 : 28).Select(i => -i * 2 * Math.PI / (far ? 8 : 28)).Select(a => new[] { hx + Math.Cos(a) * Hole / Cell, hy + Math.Sin(a) * Hole / Cell }).ToList();
                 Part face = far ? FarFaces : Faces, edge = far ? FarEdge : Edge;
-                foreach (int s in new[] { 1, -1 }) Sheet(face, rim, new List<List<double[]>> { hole }, s * Half, s, null);
+                var holes = new List<List<double[]>>(); if (hole != null) holes.Add(hole);
+                foreach (int s in new[] { 1, -1 }) Sheet(face, rim, holes, s * Half, s, null);
                 Side(edge, rim, far ? new[] { 1, 0, .9, .7, Bevel, .3, -.7, Bevel, -.3, -1, 0, -.9 } : null);
-                Side(edge, hole, new[] { 1, 0, 0, -1, 0, 0.0 });
+                if (hole != null) Side(edge, hole, new[] { 1, 0, 0, -1, 0, 0.0 });
 
                 double least = (far ? 1.5 : .5) / (Cell * Cell);
                 var solid = prints.Where(l => Area(l) > (far ? least : .2 / (Cell * Cell))).Select(l => Outline.Simplify(l, fine)).Where(l => l.Count > 2 && Area(l) > 0).ToList();

@@ -233,9 +233,9 @@ namespace ItemMaker
                 return;
             }
             bool ready = it.UsesShape ? it.Shape != null : it.Cover != null;
-            empty.Text = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Id == Charm.Id ? "Add a picture to see it here" : "Add a cover to see your item here";
+            empty.Text = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Silhouette ? "Add a picture to see it here" : "Add a cover to see your item here";
             empty.Visibility = ready ? Visibility.Hidden : Visibility.Visible;
-            model.Content = f.Id == Charm.Id ? (ready ? Keychain(it, Packed) : null) : Build(it, out _);
+            model.Content = f.Silhouette ? (ready ? Silhouette(it, Packed) : null) : Build(it, out _);
         }
 
         /// The shop's picture of a 3D model.
