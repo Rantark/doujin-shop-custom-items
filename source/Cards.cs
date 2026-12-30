@@ -43,7 +43,8 @@ namespace CustomItems
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet)));
             h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload)));
             h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox)));
-            h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.MaterialFor)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial)));
+            // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
+            h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial)));
         }
 
         /// A set marked "no_box" sells single packs only: the game's box product is left out.

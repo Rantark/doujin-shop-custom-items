@@ -109,8 +109,8 @@ namespace CustomItems
                 }
             }
 
-            float maxY = plate.bounds.max.y;
-            Vector3 Pos(Vector3 p) => new Vector3(p.x, p.z, Foot + (maxY - p.y));
+            // CutoutMesh's shape y runs UP from the outline's foot (AlphaMask reads rows bottom-up).
+            Vector3 Pos(Vector3 p) => new Vector3(p.x, p.z, Foot + p.y);
             Vector3 Nrm(Vector3 q) => new Vector3(q.x, q.z, -q.y);
 
             void Add(Mesh m, int sub, int s, bool print)
@@ -340,7 +340,7 @@ namespace CustomItems
             /// A UV of our charm (u, v: 0..1 across the picture, V down) as a UV of the sheet.
             public Vector2 ToSheet(Vector2 uv)
             {
-                float x = ax + (1f - uv.x) * aw, y = ay + uv.y * ah;
+                float x = ax + (1f - uv.x) * aw, y = ay + (1f - uv.y) * ah;   // uv v runs up, the sheet down
                 return new Vector2(x / Size, 1f - y / Size);
             }
         }
