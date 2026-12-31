@@ -90,7 +90,7 @@ namespace CustomItems
             CardSet s = owner[card];
             if (!fronts.TryGetValue(card, out Texture2D front))
             {
-                try { front = Art.Finish(Art.OnWhite(Art.Load(s.files[card])), card); }
+                try { front = Art.Finish(Art.OnWhite(Art.Load(s.files[card])), card, Art.Cover); }
                 catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": card " + card + " has no picture: " + ex.Message); front = Texture2D.whiteTexture; }
                 fronts[card] = front;
             }
@@ -215,8 +215,8 @@ namespace CustomItems
         {
             Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
             var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id), boxSkin = Art.BoxSheet(wide, front, set.id) };
-            a.packFront = Art.Finish(front, set.id + "_pack");
-            a.boxFront = Art.Finish(wide, set.id + "_box");
+            a.packFront = Art.Finish(front, set.id + "_pack", Art.Cover);
+            a.boxFront = Art.Finish(wide, set.id + "_box", Art.Cover);
             return a;
         }
 

@@ -94,9 +94,9 @@ namespace ItemMaker
             back = new Slot("Back", "Made from the cover", res);
             spine = new Slot("Spine", "", res);
             foreach (Slot s in new[] { cover, back, spine }) Get<StackPanel>("Slots").Children.Add(s);
-            cover.Chosen = p => SetPicture(p, x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
-            back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
-            spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
+            cover.Chosen = p => SetPicture(p, "cover", x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
+            back.Chosen = p => SetPicture(p, "back", x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
+            spine.Chosen = p => SetPicture(p, "spine", x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
 
             // drawn by ComfyUI
             void MakeFor(string side)
@@ -177,6 +177,13 @@ namespace ItemMaker
             Bind("RetailBox", v => Item.Retail = Yen(v)); Bind("WholesaleBox", v => Item.Wholesale = Yen(v)); Bind("DayBox", v => Item.FromDay = Yen(v) > 1 ? Yen(v) : null);
             Bind("RushDaysBox", v => { Item.Events.RushDays = Yen(v); ShowEvents(); }); Bind("SaleDayBox", v => { Item.Events.SaleDay = Yen(v); ShowEvents(); }); Bind("SaleDaysBox", v => { Item.Events.SaleDays = Yen(v); ShowEvents(); }); Bind("SaleOffBox", v => { Item.Events.SaleOff = Yen(v); ShowEvents(); }); Bind("SaleEveryBox", v => { Item.Events.SaleEvery = Yen(v); ShowEvents(); });
             for (int i = 0; i < SaleEvents.Rushes.GetLength(0); i++) { string k = SaleEvents.Rushes[i, 0]; var r = new RadioButton { Content = SaleEvents.Rushes[i, 1], Style = (Style)res["Chip"], GroupName = "rush", Tag = k }; r.Checked += (s, e) => { if (filling) return; Item.Events.Rush = k; Touch(); ShowEvents(); }; Get<WrapPanel>("Rushes").Children.Add(r); }
+            Get<Button>("ShrinkPictures").Click += (s, e) =>
+            {
+                if (!LeaveItem()) return;
+                var w = new SlimWindow(this, res); w.ShowDialog();
+                if (!w.Changed) return;
+                RefreshList(); if (Item.Dir != null && Directory.Exists(Item.Dir)) Open(ItemMaker.Item.Load(Item.Dir, true));
+            };
             Get<Button>("Stories").Click += (s, e) => OpenStories();
             Get<Button>("ShopMusic").Click += (s, e) => new MusicWindow(this, res).ShowDialog();
             foreach (string n in new[] { "RetailBox", "WholesaleBox", "DayBox" })
@@ -562,7 +569,7 @@ namespace ItemMaker
             ShowNumbers();
         }
 
-        private void SetPicture(string path, Action<Pic> set, double angle) => Try("", () => SetPicture(Pic.Load(path), set, angle));
+        private void SetPicture(string path, string side, Action<Pic> set, double angle) => Try("", () => { Pic p = PictureUse.Fit(Item, side, Pic.Load(path)); SetPicture(p, set, angle); if (PictureUse.Told(new[] { p }) is string t) Say(t, true); });
         private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
             if (Item.Format.IsSet) { set(p); Side(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); preview.TurnTo(0); return; }
@@ -580,11 +587,12 @@ namespace ItemMaker
             var failed = new List<string>();
             foreach (string f in ItemMaker.Item.Sorted(files.SelectMany(x => Directory.Exists(x) ? Directory.GetFiles(x) : new[] { x }).Where(Pic.IsPicture)))
             {
-                try { Item.Pages.Add(Pic.Load(f)); Item.PagesChanged = true; }
+                try { Item.Pages.Add(PictureUse.Pages(Item).Fit(Pic.Load(f))); Item.PagesChanged = true; }
                 catch (Exception) { failed.Add(System.IO.Path.GetFileName(f)); }
             }
             Touch(); ShowPages();
-            if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false);
+            string told = PictureUse.Told(Item.Pages);
+            if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false); else if (told != null) Say(told, true);
         }
 
         private PageList Pages => new PageList(Item);

@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CustomItems.Shared;
+using HarmonyLib;
 using Hshop;
 using Hshop.Game;
+using Hshop.UI.ViewModels.Mocks;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -69,9 +72,14 @@ namespace CustomItems
             return t;
         }
 
-        /// Compresses the texture where its size allows it and hands it over to the GPU.
-        public static Texture2D Finish(Texture2D t, string name)
+        /// The longest side a picture needs, whatever it is for. Larger ones are made smaller when they are loaded; the files stay as they are.
+        public const int Most = 2048, Cover = 1536, Tall = 2400;
+
+        /// Compresses the texture and hands it over to the GPU, no larger than `most`. With a `shape` (width by height), the parts
+        /// of a too large picture that would not show are cut off as well. Use what it returns: `t` may be gone.
+        public static Texture2D Finish(Texture2D t, string name, int most = Most, float shape = 0f, bool linear = false)
         {
+            t = Fit(t, name, most, shape, linear);
             t.name = name;
             t.hideFlags = HideFlags.HideAndDontSave;
             t.wrapMode = TextureWrapMode.Clamp;
@@ -80,6 +88,104 @@ namespace CustomItems
             if (t.width % 4 == 0 && t.height % 4 == 0) t.Compress(false);
             t.Apply(false, true);
             return t;
+        }
+
+        /// Too large pictures smaller, and all of them in a size and kind that compresses well: sides that divide by four, no transparency where none is used.
+        private static Texture2D Fit(Texture2D t, string name, int most, float shape, bool linear, bool compress = true)
+        {
+            int w = t.width, h = t.height;
+            bool big = Mathf.Max(w, h) > most;
+            if (!big && (!compress || Mathf.Min(w, h) < 16)) return t;
+            bool clear = !t.isReadable || SeeThrough(t);
+            Vector2 part = Vector2.one, from = Vector2.zero;
+            if (big && shape > 0f) { Vector4 st = Product.CropST(w, h, shape); part = new Vector2(st.x, st.y); from = new Vector2(st.z, st.w); }
+            float pw = w * part.x, ph = h * part.y, k = Mathf.Min(1f, most / Mathf.Max(pw, ph));
+            int nw = Mathf.Max(4, Mathf.RoundToInt(pw * k / 4f) * 4), nh = Mathf.Max(4, Mathf.RoundToInt(ph * k / 4f) * 4);
+            if (!big && shape > 0f)
+            {
+                // a cover loses up to three rows at its edges, so that it stays as sharp as it is
+                nw = w / 4 * 4; nh = h / 4 * 4;
+                part = new Vector2((float)nw / w, (float)nh / h); from = new Vector2((float)((w - nw) / 2) / w, (float)((h - nh) / 2) / h);
+            }
+            if (nw == w && nh == h && (clear || t.format == TextureFormat.RGB24)) return t;
+
+            // Halved as often as it takes, as one large step would blur small text.
+            RenderTextureReadWrite space = linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB;
+            int times = 1; while (nw * times * 2 <= pw && nh * times * 2 <= ph) times *= 2;
+            RenderTexture rt = RenderTexture.GetTemporary(nw * times, nh * times, 0, RenderTextureFormat.ARGB32, space), was = RenderTexture.active;
+            Texture2D r = null;
+            try
+            {
+                t.wrapMode = TextureWrapMode.Clamp;
+                t.filterMode = FilterMode.Bilinear;
+                t.mipMapBias = -8f;
+                Graphics.Blit(t, rt, part, from);
+                for (; times > 1; times /= 2)
+                {
+                    RenderTexture half = RenderTexture.GetTemporary(nw * times / 2, nh * times / 2, 0, RenderTextureFormat.ARGB32, space);
+                    rt.filterMode = FilterMode.Bilinear;
+                    Graphics.Blit(rt, half);
+                    RenderTexture.ReleaseTemporary(rt); rt = half;
+                }
+                RenderTexture.active = rt;
+                r = new Texture2D(nw, nh, clear ? TextureFormat.RGBA32 : TextureFormat.RGB24, true, linear);
+                r.ReadPixels(new Rect(0, 0, nw, nh), 0, 0);
+                r.Apply(true);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning(name + ": its picture stays as large as it is. " + e.Message);
+                if (r != null) Object.Destroy(r);
+                return t;
+            }
+            finally { RenderTexture.active = was; RenderTexture.ReleaseTemporary(rt); }
+            if (big) Plugin.Log.LogInfo($"{name}: a picture of {w} x {h} is larger than it can show, so {nw} x {nh} is used. The file is unchanged");
+            Object.Destroy(t);
+            return r;
+        }
+
+        private static bool SeeThrough(Texture2D t)
+        {
+            int at = t.format == TextureFormat.ARGB32 ? 0 : t.format == TextureFormat.RGBA32 || t.format == TextureFormat.BGRA32 ? 3 : -1;
+            if (at < 0) return t.format != TextureFormat.RGB24;
+            var px = t.GetPixelData<byte>(0);
+            for (int i = at, n = px.Length; i < n; i += 4) if (px[i] != 255) return true;
+            return false;
+        }
+
+        // ---- the pages, which the game loads itself and keeps
+
+        public static void Patch(Harmony h)
+        {
+            h.Patch(AccessTools.Method(typeof(MockProducts), nameof(MockProducts.LoadTexture)) ?? throw new Exception("MockProducts.LoadTexture is missing"), null, new HarmonyMethod(typeof(Art), nameof(AfterKept)));
+            h.Patch(AccessTools.Method(typeof(MockProducts), nameof(MockProducts.LoadTextureOwned)) ?? throw new Exception("MockProducts.LoadTextureOwned is missing"), null, new HarmonyMethod(typeof(Art), nameof(AfterOwned)));
+        }
+
+        private static bool Ours(string path)
+        {
+            try { return !string.IsNullOrEmpty(path) && Path.GetFullPath(path).StartsWith(Path.GetFullPath(Plugin.ItemsDir) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
+
+        /// The game keeps these until it is closed, with a second copy in the computer's memory that nothing uses.
+        private static void AfterKept(string path, ref Texture2D __result)
+        {
+            if (__result == null || !__result.isReadable || !Ours(path)) return;
+            Texture2D was = __result, t = Fit(was, Path.GetFileName(path), Most, 0f, false, false);
+            t.name = Path.GetFileNameWithoutExtension(path); t.wrapMode = TextureWrapMode.Clamp; t.anisoLevel = 2;
+            t.Apply(false, true);
+            __result = t;
+            if (ReferenceEquals(t, was)) return;
+            Dictionary<string, Texture2D> kept = Live.Pages;
+            foreach (string key in kept.Where(x => ReferenceEquals(x.Value, was)).Select(x => x.Key).ToList()) kept[key] = t;
+        }
+
+        private static void AfterOwned(string path, ref Texture2D __result)
+        {
+            if (__result == null || Mathf.Max(__result.width, __result.height) <= Most || !Ours(path)) return;
+            __result = Fit(__result, Path.GetFileName(path), Most, 0f, false, false);
+            if (__result.isReadable) __result.Apply(false, true);
+            __result.wrapMode = TextureWrapMode.Clamp; __result.filterMode = FilterMode.Trilinear;
         }
 
         /// Null when the model shows the plain cover (tapestry, pillow cover) or its mesh cannot be read.

@@ -326,13 +326,14 @@ namespace System.Windows.Media
     }
 
     internal enum PixelFormat { Any }
-    internal static class PixelFormats { public const PixelFormat Bgra32 = PixelFormat.Any, Pbgra32 = PixelFormat.Any, Bgr24 = PixelFormat.Any; }
+    internal static class PixelFormats { public const PixelFormat Bgra32 = PixelFormat.Any, Pbgra32 = PixelFormat.Any, Bgr24 = PixelFormat.Any, Bgr32 = PixelFormat.Any; }
 }
 
 namespace System.Windows.Media.Imaging
 {
     public class BitmapSource
     {
+        internal PixelFormat Format => PixelFormat.Any;
         internal D.Bitmap Bitmap;
         public int PixelWidth => Bitmap.Width;
         public int PixelHeight => Bitmap.Height;

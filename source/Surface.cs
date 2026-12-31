@@ -75,7 +75,7 @@ namespace CustomItems
             foreach (string map in m.GetTexturePropertyNames())
                 // Without its map a shiny material would count as metal all over.
                 if (map == "_MetallicGlossMap" && m.GetTexture(map) != null) m.SetTexture(map, Dull(floor)); else if (map.StartsWith("_") && !map.StartsWith("unity")) m.SetTexture(map, null);
-            Texture2D t = Art.Finish(Art.OnWhite(pic), id);
+            Texture2D t = Art.Finish(Art.OnWhite(pic), id, Mathf.Max(w, h) > 1.5f ? 4096 : Art.Most);   // seen from close by, however much of a wall it covers
             t.wrapMode = TextureWrapMode.Repeat;
             m.SetTexture("_BaseMap", t);
             m.SetTextureScale("_BaseMap", new Vector2(1 / w, 1 / h));

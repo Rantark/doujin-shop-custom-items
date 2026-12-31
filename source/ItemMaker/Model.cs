@@ -119,6 +119,8 @@ namespace ItemMaker
         public string Ext;
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
+        public int Wide, High;    // of a loaded file
+        public string Was;        // the size of the picture it was made from, until the person was told
         public BitmapSource Image;
         /// The whole picture; Image is a smaller one for the screen.
         public BitmapSource Full()
@@ -220,6 +222,18 @@ namespace ItemMaker
         }
         public const int MaxSide = 4096;
 
+        /// The same picture in another size, as sharp as it can be: small text in books depends on it. A JPG stays one.
+        public Pic Scaled(int w, int h)
+        {
+            BitmapSource f = Full();
+            bool clear = Ext != ".jpg" && f.Format != System.Windows.Media.PixelFormats.Bgr32 && f.Format != System.Windows.Media.PixelFormats.Bgr24;
+            var even = new FormatConvertedBitmap(f, clear ? System.Windows.Media.PixelFormats.Pbgra32 : System.Windows.Media.PixelFormats.Bgr24, null, 0);
+            var small = new TransformedBitmap(even, new System.Windows.Media.ScaleTransform((double)w / f.PixelWidth, (double)h / f.PixelHeight));
+            Pic made = Ext == ".jpg" ? Of(Prints.Jpg(small)) : Of(small);
+            made.Wide = w; made.High = h;
+            return made;
+        }
+
         public static readonly string[] Types = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
         public static bool IsPicture(string path) => Types.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -246,13 +260,18 @@ namespace ItemMaker
                     double k = (double)MaxSide / side;
                     source = new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(k, k));
                 }
-                var enc = new PngBitmapEncoder();
-                enc.Frames.Add(BitmapFrame.Create(source));
-                var ms = new MemoryStream();
-                enc.Save(ms);
-                pic.Bytes = ms.ToArray();
-                pic.Ext = ".png";
+                if (jpg) pic.Bytes = Prints.Jpg(source);
+                else
+                {
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(source));
+                    var ms = new MemoryStream();
+                    enc.Save(ms);
+                    pic.Bytes = ms.ToArray();
+                    pic.Ext = ".png";
+                }
             }
+            pic.Wide = source.PixelWidth; pic.High = source.PixelHeight;
             pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight);
             return pic;
         }

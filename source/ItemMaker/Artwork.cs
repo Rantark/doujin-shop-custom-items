@@ -267,7 +267,7 @@ namespace ItemMaker
             foreach (string f in Directory.GetFiles(folder)) if (!files.Contains(Path.GetFileName(f)) && Regex.IsMatch(Path.GetFileName(f), "^(cover|back|spine|[np][0-9]+)(-[0-9]+)?\\.(png|jpe?g|json)$")) File.Delete(f);
             if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
         }
-        private static string Mark(byte[] b) { using (var h = System.Security.Cryptography.SHA1.Create()) return Convert.ToBase64String(h.ComputeHash(b)); }
+        internal static string Mark(byte[] b) { using (var h = System.Security.Cryptography.SHA1.Create()) return Convert.ToBase64String(h.ComputeHash(b)); }
 
         /// The parts of a picture, null when it was not made here or was replaced since.
         public static Artwork Read(string folder, string name, Pic made)

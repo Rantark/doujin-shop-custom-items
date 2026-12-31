@@ -182,7 +182,7 @@ namespace CustomItems
         }
 
         private static ShopGame Game => ShopGame.Instance;
-        private static Dictionary<string, Texture2D> Pages => AccessTools.Field(typeof(MockProducts), "texCache")?.GetValue(null) as Dictionary<string, Texture2D> ?? new Dictionary<string, Texture2D>();
+        internal static Dictionary<string, Texture2D> Pages => AccessTools.Field(typeof(MockProducts), "texCache")?.GetValue(null) as Dictionary<string, Texture2D> ?? new Dictionary<string, Texture2D>();
 
         /// Every field of one object into another of the same kind.
         private static void Copy<T>(T from, T to) where T : class

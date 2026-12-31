@@ -78,7 +78,7 @@ namespace ItemMaker
                 {
                     bool shape = !Cards && item().Kind == "minifig" && Shape3D.IsModel(f);
                     if (!shape && !Pic.IsPicture(f)) continue;
-                    Entry n = item().Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : Pic.Load(f), Nice(name));
+                    Entry n = item().Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : PictureUse.Entry(item()).Fit(Pic.Load(f)), Nice(name));
                     if (shape)
                         try { SetShape(n, f); } catch { item().Entries.Remove(n); throw; }
                     first = first ?? n;
@@ -86,8 +86,9 @@ namespace ItemMaker
                 catch (Exception ex) { failed.Add(ex.Message); }
             }
             if (first != null) { Current = first; Error(null); Changed(); Refresh(); Selected(); }
+            string told = PictureUse.Told(item().Entries.Select(x => x.Own));
             if (failed.Count > 0) Say("Left out: " + string.Join(" ", failed), false);
-            else if (first == null) Say("There were no pictures in that.", false);
+            else if (first == null) Say("There were no pictures in that.", false); else if (told != null) Say(told, true);
         }
 
         /// A first name from the file name; numbers and camera names are no names.
@@ -179,7 +180,7 @@ namespace ItemMaker
             if (e.Own != null && !PictureUse.Entry(item()).Cut) Act("Crop", "Choose which part of this picture shows", () => Crop(e));
             if (e.Own != null) Act("Add text", "Put text on this picture", () => Edit(e));
             if (e.Own != null && PictureUse.Entry(item()).Cut) Act("Remove background", "Remove the background of this picture", () => Cut(e));
-            Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = Pic.Load(f)));
+            Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = PictureUse.Entry(item()).Fit(Pic.Load(f))));
             DockPanel.SetDock(acts, Dock.Right);
             head.Children.Add(acts);
             head.Children.Add(new TextBlock { Text = (cards ? "Card " : "Prize ") + e.No, FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
@@ -220,7 +221,7 @@ namespace ItemMaker
         {
             var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter };
             if (d.ShowDialog() != true) return;
-            try { set(d.FileName); Changed(); Refresh(); Selected(); }
+            try { set(d.FileName); Changed(); Refresh(); Selected(); if (PictureUse.Told(item().Entries.Select(x => x.Own)) is string t) Say(t, true); }
             catch (Exception ex) { Say(ex.Message, false); }
         }
 

@@ -176,6 +176,7 @@
     <CheckBox x:Name="CheckUpdates" DockPanel.Dock="Bottom" Margin="16,0,8,14" FontSize="13" Content="Tell me about new versions" ToolTip="Asks GitHub when the program starts. Nothing is downloaded until you press Update now."/>
     <Button x:Name="OpenFolder" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,8" Content="Open the items folder"/>
     <Button x:Name="ShopMusic" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,0" Content="Shop music" ToolTip="Your own songs in the shop"/>
+    <Button x:Name="ShrinkPictures" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,0" Content="Shrink large pictures" ToolTip="Makes picture files smaller that are larger than the game can show"/>
     <Button x:Name="Stories" DockPanel.Dock="Bottom" Style="{StaticResource Link}" Margin="8,0,8,0" Content="Characters and series" ToolTip="Who and what stays the same in many pictures"/>
     <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="14,8,14,4"><Button x:Name="ImportItems" Margin="0,0,4,0" Content="Import" ToolTip="Add items from a zip file or a folder"/><Button x:Name="ExportItems" Margin="4,0,0,0" Content="Export" ToolTip="Pack items into one file for other people"/></UniformGrid>
     <Border x:Name="Update" DockPanel.Dock="Bottom" Visibility="Collapsed" Background="White" CornerRadius="8" Margin="14,8,14,4" Padding="12,10"><StackPanel>

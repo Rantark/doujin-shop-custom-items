@@ -42,6 +42,7 @@ namespace CustomItems
             Extra("Floors and wallpapers", Surface.Patch);
             Extra("Names in other languages and price stickers", Titles.Patch);
             Extra("Pictures across two pages", Book.Patch);
+            Extra("Smaller copies of large pages", Art.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
             Extra("Card sets", CardSet.Patch);
             Extra("Changes while a game is running", Live.Patch);
@@ -285,7 +286,10 @@ namespace CustomItems
                 Titles.Bare.Add(line.id);
                 if (prefab != null) data.skin = Art.BuildSkin(prefab, line, cover, FindImage(dir, "back"), FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
             }
-            data.cover = Art.Finish(cover, line.id);
+            bool pillow = line.format == ProductFormat.Dakimakura || line.format == ProductFormat.DakimakuraPack;   // both show the whole pillow
+            // Goods come in many shapes, so nothing is cut off those.
+            data.cover = Art.Finish(cover, line.id, pillow ? Art.Tall : data.skin != null ? Art.Cover : Art.Most,
+                line.format == ProductFormat.Goods ? 0f : ProductFormats.FrontAspect(pillow ? ProductFormat.Dakimakura : line.format));
             var item = new Item { folder = folder, line = line, data = data };
             if (line.format == ProductFormat.DakimakuraPack)
             {

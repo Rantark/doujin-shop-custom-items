@@ -121,7 +121,7 @@ namespace CustomItems
                     {
                         Texture2D t = Art.Load(picture);
                         tints.Add(Tint(t));
-                        s.art.items.Add(new GachaConfig.ItemArt { id = item.id, tex = Art.Finish(d.kind == "badge" ? Round(t) : model != null ? t : Cut(t), item.id) });
+                        s.art.items.Add(new GachaConfig.ItemArt { id = item.id, tex = Art.Finish(d.kind == "badge" ? Round(t) : model != null ? t : Cut(t), item.id, 1536) });
                     }
                     d.items.Add(item);
                 }
@@ -134,7 +134,7 @@ namespace CustomItems
             d.colors = colors != null && colors.Length > 0 ? colors : tints.Distinct().Take(4).DefaultIfEmpty("#D94C8A").ToArray();
 
             string card = Item.FindImage(dir, "header") ?? Item.FindImage(dir, "cover");
-            if (card != null) s.art.header = Art.Finish(Art.OnWhite(Art.Load(card)), id + "_header");
+            if (card != null) s.art.header = Art.Finish(Art.OnWhite(Art.Load(card)), id + "_header", Side);
             else s.art.header = s.art.items.Select(i => i.tex).FirstOrDefault();
             return s;
         }

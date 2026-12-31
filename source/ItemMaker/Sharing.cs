@@ -167,4 +167,62 @@ namespace ItemMaker
             finally { System.Windows.Input.Mouse.OverrideCursor = null; }
         }
     }
+
+    /// Picture files that are larger than the game can show, made smaller, and their originals brought back.
+    internal class SlimWindow : ShareWindow
+    {
+        public bool Changed; private List<Slim> items; private bool working, stop; private readonly Button back, forget;
+        internal Func<string, bool> Sure;         // tests replace it
+
+        public SlimWindow(Window owner, ResourceDictionary res) : base(owner, res, Slim.Title, Slim.About)
+        {
+            Sure = q => MessageBox.Show(this, q, "Custom Item Maker", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
+            row.Children.Add(back = new Button { Style = (Style)res["Link"], Content = "Bring back the originals" }); back.Click += (s, e) => Bring();
+            row.Children.Add(forget = new Button { Style = (Style)res["Link"], Content = "Delete the kept originals", Margin = new Thickness(12, 0, 0, 0) }); forget.Click += (s, e) => Forget();
+            options.Children.Add(row); Closing += (s, e) => { if (working) { stop = true; e.Cancel = true; } };
+            Look();
+        }
+        private List<Slim> Picked => items.Where((x, n) => boxes[n].IsChecked == true).ToList();
+        private void Look()
+        {
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            try
+            {
+                items = Slim.Find(); boxes.Clear(); list.Children.Clear();
+                foreach (Slim i in items) { string under = ItemFolders.Under(i.Dir); Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Item.Name, i.Item.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Note, false, i.Pictures.Count > 0, true); }
+                if (items.Count == 0) list.Children.Add(new TextBlock { Text = "None of your items has a picture that is too large.", Style = (Style)res["Hint"] });
+            }
+            finally { System.Windows.Input.Mouse.OverrideCursor = null; }
+            Count();
+        }
+        protected override void Count()
+        {
+            List<Slim> p = Picked; int n = p.Sum(s => s.Pictures.Count); go.Content = n == 1 ? "Shrink 1 picture" : "Shrink " + n + " pictures"; go.IsEnabled = n > 0 && !working;
+            back.IsEnabled = forget.IsEnabled = p.Any(s => s.Originals > 0) && !working; back.Visibility = forget.Visibility = items.Any(s => s.Originals > 0) ? Visibility.Visible : Visibility.Collapsed;
+            all.Content = boxes.Any(b => b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Count > 0 && !working; list.IsEnabled = !working; if (!working) Say(null, true);
+        }
+        protected override void Go()
+        {
+            var job = new Slim.Job(); IEnumerator<string> steps = Slim.Run(Picked, job).GetEnumerator(); working = true; stop = false; Count();
+            void Next()
+            {
+                if (!stop && steps.MoveNext()) { Say(steps.Current, true); Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() => { })); Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(Next)); return; }
+                steps.Dispose(); working = false; Changed |= job.Done > 0; Look(); Say(job.Text, job.Failed == 0); if (stop) Close();
+            }
+            Next();
+        }
+        private void Bring()
+        {
+            int n = 0, left = 0; string wrong = null;
+            foreach (Slim s in Picked.Where(s => s.Originals > 0)) try { n += s.Restore(out int l); left += l; } catch (Exception e) { wrong = e.Message; }
+            Changed |= n > 0; Look(); Say(wrong ?? (n == 1 ? "1 original is back." : n + " originals are back.") + (left > 0 ? " " + left + " stayed kept, because their pictures were changed since." : ""), wrong == null);
+        }
+        private void Forget()
+        {
+            List<Slim> p = Picked.Where(s => s.Originals > 0).ToList(); if (!Sure("Move the kept originals of " + (p.Count == 1 ? "this item" : "these " + p.Count + " items") + " to the Recycle Bin? The smaller pictures stay.")) return;
+            string wrong = null; foreach (Slim s in p) try { s.Forget(); } catch (Exception e) { wrong = e.Message; }
+            Look(); Say(wrong ?? "The kept originals are in the Recycle Bin.", wrong == null);
+        }
+    }
 }

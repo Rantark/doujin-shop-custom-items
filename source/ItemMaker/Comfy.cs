@@ -151,7 +151,8 @@ namespace ItemMaker
             m.Size(Aspect, out w, out h); if (Of == null) Fit(ref w, ref h);
         }
         public string SizeText(int w, int h) => Cut ? "Made for a " + Name + "." : "The finished picture is " + w + " x " + h + (Of != null ? "." : ", the exact shape of the " + Name + ".");
-        private double Real => Side == "spine" ? Narrow : Aspect;
+        internal double Real => Side == "spine" ? Narrow : Aspect;
+        public bool Loose;                             // takes the shape of its picture, whatever that is
         public double Narrow;                          // the true shape of a spine
         private void Fit(ref int w, ref int h) { if ((double)w / h > Real) w = Math.Max(16, (int)Math.Round(h * Real)); else h = Math.Max(16, (int)Math.Round(w / Real)); }
 
@@ -161,6 +162,36 @@ namespace ItemMaker
             if (Cut || W == 0 && Math.Abs((double)whole.Image.PixelWidth / whole.Image.PixelHeight - Real) < .002) return whole;
             return new Artwork { Base = whole, Aspect = Real, Tall = H }.Render();
         }
+        public const int Most = 2048;                  // the longest side of a picture that the game shows something of
+        /// A picture that somebody brings along, cut to its shape and made smaller when it is larger than the game can show. Smaller ones stay as they are.
+        public Pic Fit(Pic p) { Pic q = Fitted(p); if (q == p) return q; q.Was = p.Wide + " x " + p.High; if (q.Wide == 0) { var b = q.Full(); q.Wide = b.PixelWidth; q.High = b.PixelHeight; } return q; }
+        /// What to tell somebody whose pictures were just made smaller, or null. Said once.
+        public static string Told(IEnumerable<Pic> some)
+        {
+            List<Pic> all = some.Where(p => p != null && p.Was != null).ToList();
+            if (all.Count == 0) return null;
+            string s = all.Count == 1 ? "Your picture was " + all[0].Was + ", more than the game can show. It was made smaller, to " + all[0].Wide + " x " + all[0].High + ", and looks the same in the game." + (all[0].Edit != null ? " Press Crop to choose which part shows." : "")
+                : all.Count + " pictures were larger than the game can show. They were made smaller, and look the same in the game.";
+            foreach (Pic p in all) p.Was = null;
+            return s;
+        }
+        private Pic Fitted(Pic p)
+        {
+            bool page = Key.EndsWith("-pages") || Key.EndsWith("-screens");   // a page may be a picture across two of them, so only its height counts
+            int most = Math.Max(Most, H);
+            if (Key == "floor" || Key == "wallpaper" || p.High == 0 || (page ? p.High : Math.Max(p.Wide, p.High)) <= most) return p;
+            double shape = Cut || Loose || page ? (double)p.Wide / p.High : Real, high = Math.Min(p.High, p.Wide / shape);
+            if (H > 0) high = H; else high *= Math.Min(1, most / (page ? high : Math.Max(high, high * shape)));
+            int tall = Math.Max(8, (int)Math.Round(high));
+            double k = tall / Math.Min(p.High, p.Wide / shape);
+            Pic small = k < 1 ? p.Scaled(Math.Max(1, (int)Math.Round(p.Wide * k)), Math.Max(1, (int)Math.Round(p.High * k))) : p;
+            if (Cut || Loose || page) return small;             // nothing is cut off, so there is nothing to choose again
+            Pic q = new Artwork { Base = small, Aspect = shape, Tall = tall }.Render();
+            if (p.Ext == ".jpg" && q.Ext != ".jpg") { q.Bytes = Prints.Jpg(q.Full()); q.Ext = ".jpg"; }
+            q.Edit = new Artwork { Base = p, Aspect = shape, Tall = tall };
+            return q;
+        }
+        public static Pic Fit(Item it, string side, Pic p) => (Sides(it).FirstOrDefault(u => u.Side == side) ?? Cover(it)).Fit(p);
         /// So much is cut off that the person should see which part stays.
         public bool Narrower(Pic whole) { double a = (double)whole.Image.PixelWidth / whole.Image.PixelHeight; return !Cut && Math.Max(a / Real, Real / a) > 1.12; }
 
@@ -175,7 +206,7 @@ namespace ItemMaker
             if (f.Id == "cutout") return new PictureUse { Key = "cutout", Name = "cutout", Aspect = .5, Cut = true, Extra = Whole + ", standing" };
             if (f.Id == "floor_sticker") return new PictureUse { Key = "floor_sticker", Name = "floor sticker", Aspect = 1, Cut = true, Extra = Whole };
             if (f.IsSurface) return new PictureUse { Key = f.Id, Name = f.Decor.Surface == "floor" ? "floor texture" : "wallpaper", Aspect = 1, Extra = f.Decor.Surface == "floor" ? "no humans, seamless texture, floor tiles, flat, from above, repeating pattern" : "no humans, seamless wallpaper pattern, flat, repeating pattern" };
-            return new PictureUse { Key = f.Id + "-cover", W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
+            return new PictureUse { Key = f.Id + "-cover", Loose = f.Decor != null || f.Id == "figure_loose" || f.Id == "goods" && f.BackShape <= 0, W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
         }
         public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
         public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.BackOf };

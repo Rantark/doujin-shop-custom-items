@@ -194,7 +194,7 @@ namespace CustomItems
                 if (pics.TryGetValue(file, out Texture2D t)) return t;
                 t = new Texture2D(2, 2, TextureFormat.RGBA32, true, !colour);
                 if (!t.LoadImage(file)) { Object.Destroy(t); return pics[file] = null; }
-                Art.Finish(t, id);
+                t = Art.Finish(t, id, linear: !colour);
                 t.wrapMode = TextureWrapMode.Repeat;
                 return pics[file] = t;
             }

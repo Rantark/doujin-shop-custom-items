@@ -162,6 +162,53 @@ namespace CustomItems.Maker
             }
         }
 
+        /// Picture files that are larger than the game can show, made smaller, and their originals brought back.
+        internal class SlimPanel : SharePanel
+        {
+            private List<Slim> items = new List<Slim>(); private readonly Button back, forget; private bool sure;
+            public SlimPanel(MakerScreen screen) : base(screen, Slim.Title, Slim.About)
+            {
+                back = Link("Bring back the originals", () => { if (!working) Bring(); }); forget = Link("Delete the kept originals", () => { if (!working) Forget(); }); options.Add(Row().Gap(0, 0, 8).Put(back, forget.Gap(0, 0, 0, 16)));
+                Work("Looking for large pictures\u2026", () => { Look(); Say(null, true); });
+            }
+            private List<Slim> Picked => items.Where((x, n) => lines[n].On).ToList();
+            private void Look()
+            {
+                items = Slim.Find(); Empty();
+                foreach (Slim i in items) { string under = ItemFolders.Under(i.Dir); Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Item.Name, i.Item.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Note, false, i.Pictures.Count > 0, true); }
+                if (items.Count == 0) list.Add(Hint("None of your items has a picture that is too large."));
+                Count();
+            }
+            protected override void Count()
+            {
+                List<Slim> p = Picked; int n = p.Sum(s => s.Pictures.Count); go.Rename(n == 1 ? "Shrink 1 picture" : "Shrink " + n + " pictures"); go.SetEnabled(n > 0);
+                bool any = p.Any(s => s.Originals > 0); back.SetEnabled(any); forget.SetEnabled(any); back.Show(items.Any(s => s.Originals > 0)); forget.Show(items.Any(s => s.Originals > 0)); sure = false; forget.Rename("Delete the kept originals");
+                all.Rename(lines.Any(l => !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Count > 0); Say(null, true);
+            }
+            protected override void Go()
+            {
+                var job = new Slim.Job(); IEnumerator<string> steps = Slim.Run(Picked, job).GetEnumerator(); working = true; list.SetEnabled(false); go.SetEnabled(false); all.SetEnabled(false); back.SetEnabled(false); forget.SetEnabled(false);
+                void Next()
+                {
+                    bool more; try { more = steps.MoveNext(); } catch (Exception e) { more = false; job.Failed++; job.Error = e.Message; }
+                    if (more) { Say(steps.Current, true); schedule.Execute(Next).StartingIn(20); return; }
+                    list.SetEnabled(true); try { screen.Taken(job.Dirs); Look(); Say(job.Text, job.Failed == 0); } catch (Exception e) { Say(e.Message, false); } finally { working = false; }
+                }
+                Next();
+            }
+            private void Bring() => Work("Bringing them back\u2026", () =>
+            {
+                int n = 0, left = 0; string wrong = null; var dirs = new List<string>();
+                foreach (Slim s in Picked.Where(s => s.Originals > 0)) try { n += s.Restore(out int l); left += l; dirs.Add(s.Dir); } catch (Exception e) { wrong = e.Message; }
+                screen.Taken(dirs); Look(); Say(wrong ?? (n == 1 ? "1 original is back." : n + " originals are back.") + (left > 0 ? " " + left + " stayed kept, because their pictures were changed since." : ""), wrong == null);
+            });
+            private void Forget()
+            {
+                if (!sure) { sure = true; forget.Rename("Really delete them?"); Say("They go to the Recycle Bin. The smaller pictures stay.", true); return; }
+                Work("Deleting\u2026", () => { foreach (Slim s in Picked.Where(s => s.Originals > 0)) s.Forget(); Look(); Say("The kept originals are in the Recycle Bin.", true); });
+            }
+        }
+
         internal class ImportPanel : SharePanel
         {
             private Import found; private Known known = Known.Skip; private readonly VisualElement same;

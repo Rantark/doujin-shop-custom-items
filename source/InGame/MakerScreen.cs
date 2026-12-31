@@ -83,6 +83,7 @@ namespace CustomItems.Maker
             Button bring = Small("Import", OpenImport).Gap(0, 6), pack = Small("Export", OpenExport); bring.style.flexGrow = pack.style.flexGrow = 1; VisualElement share = Row().Gap(8).Put(bring, pack); share.style.flexShrink = 0; col.Add(share);
             col.Add(Link("Characters and series", OpenStories).Gap(8));
             col.Add(Link("Shop music", () => { if (panel == null && !busy) Lay(new MusicPanel()); }).Gap(8));
+            col.Add(Link(ItemMaker.Slim.Title, () => LeaveItem(() => { if (panel == null && !busy) Lay(new SlimPanel(this)); })).Gap(8));
             col.Add(Link("Open the items folder", () => Application.OpenURL("file:///" + Plugin.ItemsDir.Replace('\\', '/'))).Gap(8));
             Button asks = Check("Tell me about new versions", v => ItemMaker.Updates.On = v, out Action<bool> showAsks); showAsks(ItemMaker.Updates.On); asks.tooltip = "Asks GitHub when the game starts. Nothing is downloaded until you press Update now."; asks.style.flexShrink = 0; col.Add(asks.Gap(4));
             return col;
@@ -129,9 +130,9 @@ namespace CustomItems.Maker
             f.Add(slots = Row()); slots.style.alignItems = Align.FlexStart;
             cover = new Slot(); back = new Slot(); spine = new Slot(); back.Rename("Back", "Made from the cover"); spine.Rename("Spine", "");
             slots.Put(cover, back, spine);
-            cover.Chosen = p => SetPicture(p, x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
-            back.Chosen = p => SetPicture(p, x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
-            spine.Chosen = p => SetPicture(p, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
+            cover.Chosen = p => SetPicture(p, "cover", x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
+            back.Chosen = p => SetPicture(p, "back", x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
+            spine.Chosen = p => SetPicture(p, "spine", x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
             cover.Make = () => MakeFor("cover"); spine.Make = () => MakeFor("spine"); back.Make = () => MakeFor("back");
             cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
             cover.Enlarge = () => Enlarge("cover"); spine.Enlarge = () => Enlarge("spine"); back.Enlarge = () => Enlarge("back");
@@ -432,7 +433,7 @@ namespace CustomItems.Maker
 
         // ---- pictures
 
-        private void SetPicture(string path, Action<Pic> set, double angle) => Try("", () => SetPicture(Pic.Load(path), set, angle));
+        private void SetPicture(string path, string side, Action<Pic> set, double angle) => Try("", () => { Pic p = PictureUse.Fit(Item, side, Pic.Load(path)); SetPicture(p, set, angle); if (PictureUse.Told(new[] { p }) is string t) Say(t, true); });
         private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
             if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
@@ -513,9 +514,10 @@ namespace CustomItems.Maker
             if (files.Length == 0) return;
             var failed = new List<string>();
             foreach (string f in Item.Sorted(files.Where(Pic.IsPicture)))
-                try { Item.Pages.Add(Pic.Load(f)); Item.PagesChanged = true; } catch (Exception) { failed.Add(Path.GetFileName(f)); }
+                try { Item.Pages.Add(PictureUse.Pages(Item).Fit(Pic.Load(f))); Item.PagesChanged = true; } catch (Exception) { failed.Add(Path.GetFileName(f)); }
             Touch(); ShowPages();
-            if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false);
+            string told = PictureUse.Told(Item.Pages);
+            if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false); else if (told != null) Say(told, true);
         }
 
         private VisualElement pagesTools, pagesApart, pagesLook; private Button readBook; private Label pagesApartText;

@@ -330,6 +330,16 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 The game's own rules for ratings still apply: heat 3 needs the 2F 18+ floor, heat 4 and 5 the back room.
 A format also needs a shelf that takes it.
 
+### Large pictures
+
+You can use pictures of any size, but larger ones than the game can show do not look better.
+
+- **In the game**, a picture that is too large is made smaller when it is loaded, so it does not fill up the memory. Where the shape does not fit, covers of books, DVDs and the like also lose what would not show. The files stay as they are. This works for items from others and items made by hand too.
+- **Pictures you already have**: press **Shrink large pictures** in the editor. It lists the items with picture files that are at least a quarter larger than needed, and makes those files smaller. Nothing is cut off, the proportions stay, and small text stays as readable as the game can show it.
+- The originals are kept in a folder `.originals` inside each item, so this frees memory, but no disk space at first. **Bring back the originals** undoes it. Once you are happy with the result, **Delete the kept originals** moves them to the Recycle Bin.
+- **In the editor**, a picture you add with a side of more than 2048 pixels is made smaller, and the editor tells you the old and the new size. Covers are also cut to the shape of the item; press **Crop** to choose another part. Posters and other decorations keep their own shape. A pillow keeps 2400 pixels, and floors and wallpapers up to 4096.
+- Pages are only made smaller, nothing is cut off them.
+
 ## Clear files and mouse pads
 
 These hang in a clear bag with a printed card on top, so they have more than one picture:
