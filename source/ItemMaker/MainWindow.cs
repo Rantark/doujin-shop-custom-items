@@ -243,7 +243,6 @@ namespace ItemMaker
                 if (dir != Item.Dir && !LeaveItem()) { SelectCurrent(); return; }
                 if (dir != Item.Dir) Open(ItemMaker.Item.Load(dir, true));
             };
-            Get<Button>("NewItem").Click += (s, e) => New();
             Get<Button>("Save").Click += (s, e) => Save();
             Updates.Load(ItemsDir);
             var asks = Get<CheckBox>("CheckUpdates"); asks.IsChecked = Updates.On;
@@ -262,7 +261,8 @@ namespace ItemMaker
                 RefreshList(); Open(w.Added.Count == 1 ? ItemMaker.Item.Load(w.Added[0], true) : Item.Dir != null && Directory.Exists(Item.Dir) ? ItemMaker.Item.Load(Item.Dir, true) : new Item());
                 Say((w.Added.Count == 1 ? "1 item was added." : w.Added.Count + " items were added.") + " Open Order stock on the shop PC and press Custom to see " + (w.Added.Count == 1 ? "it." : "them."), true);
             };
-            Get<Button>("NewFolder").Click += (s, e) => EditFolder(null);
+            Get<Button>("NewPack").Click += (s, e) => EditFolder(null, true);
+            Get<Button>("Move").Click += (s, e) => { if (LeaveItem() && Item.Dir != null) new MoveWindow(this, res, Item, f => PutInto(Item.Dir, f)).ShowDialog(); };
             DragItems(list);
             Get<Button>("OpenFolder").Click += (s, e) => Process.Start("explorer.exe", "\"" + ItemsDir + "\"");
             Get<Button>("Toggle").Click += (s, e) => Try("The item could not be switched. ", () =>
@@ -289,7 +289,8 @@ namespace ItemMaker
 
         public void Open(Item it) { Item = it; if (it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); Get<ScrollViewer>("Scroll").ScrollToTop(); SelectCurrent(); preview.TurnTo(-24, false); }
 
-        public void New() { if (LeaveItem()) { Open(new Item()); Box("TitleBox").Focus(); Get<ScrollViewer>("Scroll").ScrollToTop(); } }
+        /// A new item where the one on screen is.
+        public void New() => NewIn(Item?.Dir != null && ItemFolders.Under(Item.Dir) is string u && u.Length > 0 ? u : Folds.Other);
 
         private void Fill()
         {
@@ -849,24 +850,36 @@ namespace ItemMaker
             var fold = new Button { Style = (Style)res["Link"], Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 7, 6, 7), Foreground = Ui.Brush("#2A1830"), ToolTip = folder }; AutomationProperties.SetName(fold, Folds.Name(folder));
             fold.Click += (s, e) => { Folds.Turn(folder); Fold(); };
             var pen = new Button { Style = (Style)res["Tiny"], Content = Ui.Icon("M1,12 L1.7,9 L9.3,1.4 L11.6,3.7 L4,11.3 Z", Ui.Brush("#2A1830"), 1.6), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, ToolTip = "Rename, fill or remove this folder", Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(pen, "Change " + Folds.Name(folder)); pen.Click += (s, e) => EditFolder(folder);
-            var bar = new DockPanel { Tag = folder, Background = Brushes.Transparent }; DockPanel.SetDock(pen, Dock.Right); bar.Children.Add(pen); bar.Children.Add(fold);
+            var plus = new Button { Style = (Style)res["Tiny"], Content = Ui.Icon("M6,1 V11 M1,6 H11", Ui.Brush("#2A1830"), 1.6), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, ToolTip = "New item in " + Folds.Name(folder), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(plus, "New item in " + Folds.Name(folder)); plus.Click += (s, e) => NewIn(folder);
+            var bar = new DockPanel { Tag = folder, Background = Brushes.Transparent }; DockPanel.SetDock(pen, Dock.Right); DockPanel.SetDock(plus, Dock.Right); bool main = folder == Folds.Other || Folds.Depth(folder) == 1; if (folder != Folds.Other) bar.Children.Add(pen); if (!main) bar.Children.Add(plus);
+            if (main) { var add = new Button { Style = (Style)res["Link"], Content = "+  New item", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 6, 8, 6) }; AutomationProperties.SetName(add, "New item in " + Folds.Name(folder)); add.Click += (s, e) => NewIn(folder); list.Items.Insert(head, new ListBoxItem { Content = add, Focusable = false, DataContext = folder, Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(0) }); } bar.Children.Add(fold);
             list.Items.Insert(head, new ListBoxItem { Content = bar, Focusable = false, DataContext = Folds.Outer(folder), Margin = new Thickness((Folds.Depth(folder) - 1) * 10, 4, 0, 0), Padding = new Thickness(0) });
             heads[folder] = (arrow, (TextBlock)words.Children[1], count);
             }
             foreach (var h in heads) h.Value.Item2.Text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value));
             Fold();
-            Get<TextBlock>("ListEmpty").Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("ListEmpty").Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             picking = false;
             SelectCurrent();
         }
 
-        private void EditFolder(string folder) { if (LeaveItem()) new FolderWindow(this, res, ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList(), folder, Arrange).ShowDialog(); }
+        /// An item that is just being made stays on screen, and goes into the new pack.
+        private void EditFolder(string folder, bool pack = false, string start = "")
+        {
+            if (!(folder == null && Item.Dir == null) && !LeaveItem()) return;
+            var w = new FolderWindow(this, res, ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList(), folder, pack, Arrange, start); string made = null; w.Made = f => made = f; w.ShowDialog();
+            if (made != null && Item.Dir == null) { Item.Into = Folders.Full(made); Goes(); }
+            if (w.Inner != null) EditFolder(null, false, w.Inner + "/");
+        }
+        private void Goes() => Say("The new item goes into \u201C" + Folds.Name(ItemFolders.Under(Path.Combine(Item.Into, "x")) is string u && u.Length > 0 ? u : Folds.Other) + "\u201D when you save it.", true);
+        internal void NewIn(string folder) { if (LeaveItem()) { Open(new Item { Into = Folders.Full(folder) }); Box("TitleBox").Focus(); Get<ScrollViewer>("Scroll").ScrollToTop(); Goes(); } }
 
         /// Moves items and folders around. The open item goes along. Gives back what went wrong.
         private string Arrange(Func<string> act)
         {
             string wrong = null, done = null, was = Item.Dir; Folders.Begin(); Folds.Still = true;
             try { done = act(); } catch (Exception e) { wrong = e.Message; }
+            if (was == null && Item.Into != null) Item.Into = Folders.Now(Item.Into);
             try { RefreshList(); if (was != null) Open(ItemMaker.Item.Load(Folders.Now(was), true)); else if (!Dirty) SelectCurrent(); } finally { Folds.Still = false; }
             Say(wrong ?? done, wrong == null); return wrong;
         }
@@ -894,9 +907,10 @@ namespace ItemMaker
         }
         internal void PutInto(string dir, string folder)
         {
+            if (folder == Folds.Other) folder = "";
             bool open = dir == Item.Dir;   // saving it first can give its folder another name
             if (ItemFolders.Under(dir).Equals(folder, StringComparison.OrdinalIgnoreCase) || !LeaveItem()) return;
-            if (open) dir = Item.Dir; Arrange(() => { Folders.Put(dir, folder); return folder.Length == 0 ? "The item is not in a folder any more." : "The item is in \u201C" + Folds.Name(folder) + "\u201D now."; });
+            if (open) dir = Item.Dir; Arrange(() => { Folders.Put(dir, folder); return folder.Length == 0 ? "The item is under Other now." : "The item is in \u201C" + Folds.Name(folder) + "\u201D now."; });
         }
 
         private readonly Dictionary<string, (System.Windows.Shapes.Path, TextBlock, int)> heads = new Dictionary<string, (System.Windows.Shapes.Path, TextBlock, int)>();

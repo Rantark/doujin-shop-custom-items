@@ -14,9 +14,9 @@ namespace ItemMaker
     public class PackInfo
     {
         public const string FileName = "pack.json";
-        public string Name = "", Author = "", Version = "";
+        public string Name = "", Author = "", Version = "", Url = "";   // Url: where updates are
         public string About => Name + (Author.Length > 0 ? " by " + Author : "") + (Version.Length > 0 ? ", version " + Version : "");
-        public byte[] Bytes => new UTF8Encoding(false).GetBytes(JsonText.Write(new Dictionary<string, object> { ["name"] = Name, ["author"] = Author, ["version"] = Version }));
+        public byte[] Bytes { get { var d = new Dictionary<string, object> { ["name"] = Name, ["author"] = Author, ["version"] = Version }; if (Url.Length > 0) d["url"] = Url; return new UTF8Encoding(false).GetBytes(JsonText.Write(d)); } }
         public bool Same(PackInfo o) => o != null && Name.Equals(o.Name, StringComparison.OrdinalIgnoreCase) && Author.Equals(o.Author, StringComparison.OrdinalIgnoreCase);
 
         /// Null when a folder has none, or when its pack.json belongs to some other program.
@@ -27,7 +27,7 @@ namespace ItemMaker
                 string f = Path.Combine(folder, FileName); if (!File.Exists(f) || new FileInfo(f).Length > 100000) return null;
                 if (!(Json.Read(File.ReadAllText(f).TrimStart('\uFEFF')) is Dictionary<string, object> d) || d.Values.Any(v => v is object[] || v is Dictionary<string, object>)) return null;
                 string T(string k) => d.TryGetValue(k, out object v) && v != null ? Clean(Convert.ToString(v, CultureInfo.InvariantCulture)) : "";
-                var p = new PackInfo { Name = T("name"), Author = T("author"), Version = T("version") }; return p.Name.Length > 0 ? p : null;
+                var p = new PackInfo { Name = T("name"), Author = T("author"), Version = T("version"), Url = d.TryGetValue("url", out object at) ? Link(at as string) ?? "" : "" }; return p.Name.Length > 0 ? p : null;
             }
             catch (Exception) { return null; }
         }
@@ -36,28 +36,35 @@ namespace ItemMaker
         public static PackInfo Around(string dir, out string folder)
         {
             for (folder = ItemFolders.Under(dir); folder.Length > 0; folder = Folds.Outer(folder)) if (Read(Folders.Full(folder)) is PackInfo p) return p;
-            return null;
+            // a folder from before there were packs is one by its name
+            folder = ItemFolders.Under(dir).Split('/')[0]; return folder.Length > 0 ? new PackInfo { Name = Folds.Name(folder), Version = "1.0.0" } : null;
         }
 
-        /// What to call a pack of these items: as their folder is called, or as it was called the last time.
-        public static PackInfo For(List<Item> items)
+        /// What single items are called in a zip. They are single items again where they are imported.
+        public static PackInfo Single => new PackInfo { Name = "Other", Author = "Unknown", Version = "1.0.0" };
+        public void Store(string folder)
         {
-            if (items.Count == 0) return new PackInfo { Author = Me, Version = "1.0" };
-            string all = Export.Common(items); PackInfo near = null, own = null; if (all.Length > 0) near = Around(Path.Combine(Folders.Full(all), "x"), out _);
-            if (items.Count > 1 && all.Length > 0) own = Read(Folders.Full(all));
-            return new PackInfo { Name = own?.Name ?? (items.Count == 1 ? items[0].Name : all.Length > 0 ? Folds.Name(all) : "My items"), Author = own?.Author ?? near?.Author ?? Me, Version = own?.Version ?? "1.0" };
+            if (File.Exists(Path.Combine(folder, FileName)) && Read(folder) == null) throw new Exception("There is a " + FileName + " of another program in this folder.");
+            File.WriteAllBytes(Path.Combine(folder, FileName), Bytes);
         }
-        /// A whole folder that was packed remembers its name, author and version for the next time.
-        public void Keep(List<Item> items)
+        public PackInfo Copy() => (PackInfo)MemberwiseClone();
+        /// The version after this one: 1.0.0, 1.1.0, 1.2.0. One without a number stays.
+        public static string Next(string version)
         {
-            Me = Author; string all = items.Count > 1 ? Export.Common(items) : "";
-            if (all.Length == 0 || ItemFolders.All().Count(d => (ItemFolders.Under(d) + "/").StartsWith(all + "/", StringComparison.OrdinalIgnoreCase)) != items.Count) return;
-            try { PackInfo had = Read(Folders.Full(all)); if (had == null && File.Exists(Path.Combine(Folders.Full(all), FileName)) || had != null && had.About == About) return; File.WriteAllBytes(Path.Combine(Folders.Full(all), FileName), Bytes); } catch (Exception) { }
+            Match m = Regex.Match(version ?? "", "^([^0-9]*)([0-9]{1,8})(?:\\.([0-9]{1,8}))?((?:\\.[0-9]+)*)(.*)$"); if (!m.Success) return string.IsNullOrEmpty(version) ? "1.0.0" : version;
+            return m.Groups[1].Value + m.Groups[2].Value + "." + (m.Groups[3].Success ? int.Parse(m.Groups[3].Value) + 1 : 1) + Regex.Replace(m.Groups[4].Value, "[0-9]+", "0") + m.Groups[5].Value;
         }
+        /// Only the address of a web page, or nothing. Null when it is something else.
+        public static string Link(string s)
+        {
+            s = (s ?? "").Trim(); if (s.Length == 0) return ""; if (!s.Contains("://")) s = "https://" + s;
+            return s.Length <= 500 && Uri.TryCreate(s, UriKind.Absolute, out Uri u) && (u.Scheme == "https" || u.Scheme == "http") && u.Host.Contains(".") ? u.AbsoluteUri : null;
+        }
+        public static void Remember(string author) => Me = author ?? "";
 
         private static string Own { get { string config = Path.GetFullPath(Path.Combine(ItemFolders.Root, "..", "..", "..", "config")); return Path.Combine(Directory.Exists(config) ? config : Path.GetFullPath(Path.Combine(ItemFolders.Root, "..")), "CustomItems.Author.txt"); } }
         /// The name the person put on their last pack.
-        private static string Me { get { try { return File.Exists(Own) ? Clean(File.ReadAllText(Own)) : ""; } catch (Exception) { return ""; } } set { try { if (value.Length > 0 && value != Me) File.WriteAllText(Own, value); } catch (Exception) { } } }
+        internal static string Me { get { try { return File.Exists(Own) ? Clean(File.ReadAllText(Own)) : ""; } catch (Exception) { return ""; } } set { try { if (value.Length > 0 && value != Me) File.WriteAllText(Own, value); } catch (Exception) { } } }
     }
 
     /// Items packed into one zip for other people.
@@ -76,41 +83,65 @@ namespace ItemMaker
 
         /// Where items lie, seen from the game's folder. Zips are laid out like this, so they can also be unzipped right into it.
         public const string Home = "BepInEx/plugins/CustomItems/Items/";
-        public static string FileName(PackInfo pack) => Import.CleanName(pack.Name) + ".zip";
-        internal static string Common(List<Item> items)
+        /// The items of one pack. Folder is where the pack lies here, null for single items.
+        public class Parcel { public PackInfo Info; public string Folder; public List<Item> Items = new List<Item>(); }
+        /// Every pack stays a pack of its own. One inside another goes along with it, when that has something in it as well. The single items come last.
+        public static List<Parcel> Split(List<Item> items)
         {
-            string[] a = ItemFolders.Under(items[0].Dir).Split('/'); int n = a.Length;
-            foreach (Item i in items) { string[] b = ItemFolders.Under(i.Dir).Split('/'); int k = 0; while (k < n && k < b.Length && a[k] == b[k]) k++; n = k; }
-            return string.Join("/", a.Take(n));
+            var near = items.Select(i => PackInfo.Around(i.Dir, out string f) != null ? f : null).ToList(); var all = new HashSet<string>(near.Where(f => f != null), StringComparer.OrdinalIgnoreCase); var list = new List<Parcel>();
+            for (int n = 0; n < items.Count; n++)
+            {
+                string f = near[n]; if (f != null) for (string o = Folds.Outer(f); o.Length > 0; o = Folds.Outer(o)) if (all.Contains(o)) f = o;
+                Parcel p = list.FirstOrDefault(x => string.Equals(x.Folder, f, StringComparison.OrdinalIgnoreCase)); if (p == null) list.Add(p = new Parcel { Folder = f, Info = f != null ? PackInfo.Around(Path.Combine(Folders.Full(f), "x"), out _) : PackInfo.Single }); p.Items.Add(items[n]);
+            }
+            foreach (Parcel p in list) if (p.Folder != null && PackInfo.Read(Folders.Full(p.Folder)) == null) p.Info.Author = PackInfo.Me;
+            return list.OrderBy(p => p.Folder == null).ThenBy(p => p.Info.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
-
-        public static void Write(List<Item> items, string to, bool editable, PackInfo pack = null)
+        /// "2 packs and 1 item"
+        public static string Words(int packs, int items) => string.Join(" and ", new[] { packs == 0 ? null : packs == 1 ? "1 pack" : packs + " packs", items == 0 && packs > 0 ? null : items == 1 ? "1 item" : items + " items" }.Where(w => w != null));
+        /// What a pack is, under its name. `next` shows the version it gets.
+        public static string Tell(Parcel p, bool next)
         {
-            string tmp = to + ".tmp"; pack = pack ?? PackInfo.For(items); string top = Home + Import.CleanName(pack.Name) + "/";
+            string v = p.Info.Version, n = PackInfo.Next(v); int k = p.Items.Count;
+            return (k == 1 ? "1 item" : k + " items") + (p.Info.Author.Length > 0 ? ", by " + p.Info.Author : "") + (next ? (n == v ? ", version " + v + " has no number to raise" : ", version " + (v.Length > 0 ? v + " \u2192 " : "") + n) : v.Length > 0 ? ", version " + v : "");
+        }
+        public static string FileName(List<Item> items)
+        {
+            List<Parcel> l = Split(items); bool single = l.All(p => p.Folder == null); return (items.Count == 1 && single ? Import.CleanName(items[0].Name) : single ? "My items" : l.Count == 1 ? Import.CleanName(l[0].Info.Name) : "My packs") + ".zip";
+        }
+        /// With `next`, the packs get their next version, in the zip and here.
+        public static void Write(List<Item> all, string to, bool editable, bool next = false)
+        {
+            string tmp = to + ".tmp"; List<Parcel> parcels = Split(all); var tops = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Parcel p in parcels) if (p.Folder != null && next) p.Info.Version = PackInfo.Next(p.Info.Version);
             try
             {
                 using (var f = new FileStream(tmp, FileMode.Create)) using (var z = new ZipArchive(f, ZipArchiveMode.Create))
                 {
                     void Put(string name, byte[] b, bool pack) { using (Stream s = z.CreateEntry(name, pack ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open()) s.Write(b, 0, b.Length); }
-                    Put(top + PackInfo.FileName, pack.Bytes, true);
-                    Put(top + "How to add these items.txt", new UTF8Encoding(true).GetBytes("These are items for Doujin Shop Simulator with the Custom Items mod.\r\nGet the mod here: https://github.com/Rantark/doujin-shop-custom-items\r\n\r\nOpen the Item Maker, in the game or on the desktop, press Import and choose the zip file. Or unzip it into the folder of the game, where DoujinShopSimulator.exe is.\r\n\r\nItems: " + string.Join(", ", items.Select(i => i.Name)) + "\r\n"), true);
-                    string common = Common(items); int skip = common.Length;
-                    // folders inside that are packs of their own, from somebody else for example, keep their names
-                    foreach (string sub in items.SelectMany(i => { var up = new List<string>(); for (string u = ItemFolders.Under(i.Dir); u.Length > skip; u = Folds.Outer(u)) up.Add(u); return up; }).Distinct(StringComparer.OrdinalIgnoreCase))
-                        if (PackInfo.Read(Folders.Full(sub)) is PackInfo inner) Put(top + string.Join("/", sub.Substring(skip).Trim('/').Split('/').Select(p => p.TrimStart('_'))) + "/" + PackInfo.FileName, inner.Bytes, true);
-                    var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (Item i in items)
+                    foreach (Parcel p in parcels)
                     {
-                        string under = ItemFolders.Under(i.Dir).Substring(skip).Trim('/');
-                        string home = string.Join("/", (under + "/" + Path.GetFileName(i.Dir)).Split('/').Where(p => p.Length > 0).Select(p => p.TrimStart('_'))), free = home;
-                        for (int n = 2; !used.Add(free); n++) free = home + "-" + n;
-                        foreach (string rel in Files(i.Dir))
+                        List<Item> items = p.Items; string called = Import.CleanName(p.Info.Name), top = called; for (int n = 2; !tops.Add(top); n++) top = called + "-" + n; top = Home + top + "/";
+                        Put(top + PackInfo.FileName, p.Info.Bytes, true);
+                        Put(top + "How to add these items.txt", new UTF8Encoding(true).GetBytes("These are items for Doujin Shop Simulator with the Custom Items mod.\r\nGet the mod here: https://github.com/Rantark/doujin-shop-custom-items\r\n\r\nOpen the Item Maker, in the game or on the desktop, press Import and choose the zip file. Or unzip it into the folder of the game, where DoujinShopSimulator.exe is.\r\n\r\nItems: " + string.Join(", ", items.Select(i => i.Name)) + "\r\n"), true);
+                        int skip = (p.Folder ?? "").Length;
+                        // folders inside that are packs of their own, from somebody else for example, keep their names
+                        foreach (string sub in items.SelectMany(i => { var up = new List<string>(); for (string u = ItemFolders.Under(i.Dir); u.Length > skip; u = Folds.Outer(u)) up.Add(u); return up; }).Distinct(StringComparer.OrdinalIgnoreCase))
+                            if (PackInfo.Read(Folders.Full(sub)) is PackInfo inner) Put(top + string.Join("/", sub.Substring(skip).Trim('/').Split('/').Select(x => x.TrimStart('_'))) + "/" + PackInfo.FileName, inner.Bytes, true);
+                        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (Item i in items)
                         {
-                            if (!editable && rel.StartsWith("edit/", StringComparison.OrdinalIgnoreCase)) continue;
-                            byte[] b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
-                            // With its id written down it stays the same item, whatever its folder is called later.
-                            if (rel == "item.json") b = Import.WithId(Json.Read(Encoding.UTF8.GetString(b).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json."), ItemFolders.IdOf(i.Dir));
-                            Put(top + free + "/" + rel, b, !Regex.IsMatch(rel, "\\.(png|jpe?g)$", RegexOptions.IgnoreCase));
+                            string under = ItemFolders.Under(i.Dir).Substring(skip).Trim('/');
+                            string home = string.Join("/", (under + "/" + Path.GetFileName(i.Dir)).Split('/').Where(x => x.Length > 0).Select(x => x.TrimStart('_'))), free = home;
+                            for (int n = 2; !used.Add(free); n++) free = home + "-" + n;
+                            foreach (string rel in Files(i.Dir))
+                            {
+                                if (!editable && rel.StartsWith("edit/", StringComparison.OrdinalIgnoreCase)) continue;
+                                byte[] b = File.ReadAllBytes(Path.Combine(i.Dir, rel));
+                                // With its id written down it stays the same item, whatever its folder is called later.
+                                if (rel == "item.json") b = Import.WithId(Json.Read(Encoding.UTF8.GetString(b).TrimStart('\uFEFF')) as Dictionary<string, object> ?? throw new Exception(i.Name + " has no readable item.json."), ItemFolders.IdOf(i.Dir));
+                                Put(top + free + "/" + rel, b, !Regex.IsMatch(rel, "\\.(png|jpe?g)$", RegexOptions.IgnoreCase));
+                            }
                         }
                     }
                 }
@@ -118,6 +149,8 @@ namespace ItemMaker
                 File.Move(tmp, to);
             }
             finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { } }
+            // a folder without a pack.json has one from now on
+            foreach (Parcel p in parcels) if (p.Folder != null && (next || !File.Exists(Path.Combine(Folders.Full(p.Folder), PackInfo.FileName)))) p.Info.Store(Folders.Full(p.Folder));
         }
     }
 
@@ -140,9 +173,46 @@ namespace ItemMaker
 
         public readonly List<Found> Items = new List<Found>();
         public string Name = "";
+        /// What people choose from: a whole pack, or a single item. Info is null for a single item.
+        public class Group
+        {
+            public PackInfo Info; public List<Found> Items = new List<Found>(); internal HashSet<Found> Wanted;
+            public string Name => Info?.Name ?? Items[0].Title;
+            public bool Can => Items.Any(f => f.Can && !f.Same);
+            public bool Take => Items.Any(f => f.Take);
+            /// Takes what was wanted at first: not what is here already, and not every bare picture. Those only when there is nothing else.
+            public void Set(bool on) { bool any = Items.Any(Wanted.Contains); foreach (Found f in Items) f.Take = on && f.Can && !f.Same && (!any || Wanted.Contains(f)); }
+            public string Picture => Items.Select(f => f.Picture).FirstOrDefault(p => p != null);
+            public string About => Info == null ? Items[0].Type : (Items.Count == 1 ? "1 item" : Items.Count + " items") + (Info.Author.Length > 0 ? ", by " + Info.Author : "") + (Info.Version.Length > 0 ? ", version " + Info.Version : "");
+            public string Note
+            {
+                get
+                {
+                    if (Info == null) { Found f = Items[0]; return f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note); }
+                    int same = Items.Count(f => f.Same), other = Items.Count(f => f.Can && f.Have != null && !f.Same), bad = Items.Count(f => !f.Can), bare = Items.Count(f => f.Can && !f.Same && !Wanted.Contains(f));
+                    if (same == Items.Count) return "You already have all of it.";
+                    return string.Join(" ", new[] { same > 0 ? "You already have " + same + " of them." : null, other > 0 ? "You have another version of " + other + "." : null, bare > 0 && bare < Items.Count ? bare + " are left out: switched off, or only a picture." : null, bad > 0 ? bad + " cannot be used. " + Items.First(f => !f.Can).Problem : null }.Where(x => x != null).Concat(Items.Count <= 3 ? Items.Select(f => f.Note).Where(x => x.Length > 0) : new string[0]));
+                }
+            }
+        }
+        public readonly List<Group> Groups = new List<Group>();
+        private void Sort()
+        {
+            var wanted = new HashSet<Found>(Items.Where(f => f.Take && f.Can)); var by = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase); bool many = Items.Count(f => Top(f.Under) == null) > 1; var single = new List<Group>();
+            foreach (Found f in Items)
+            {
+                string t = Top(f.Under); PackInfo p = t != null ? packs[t] : many ? new PackInfo { Name = Name } : null; if (p != null && p.Same(PackInfo.Single)) p = null;
+                if (p == null) { single.Add(new Group { Items = { f }, Wanted = wanted }); continue; }
+                if (!by.TryGetValue(t ?? "*", out Group g)) { by[t ?? "*"] = g = new Group { Info = p, Wanted = wanted }; Groups.Add(g); }
+                g.Items.Add(f);
+            }
+            Groups.AddRange(single);
+        }
         private readonly Dictionary<string, PackInfo> packs = new Dictionary<string, PackInfo>(StringComparer.OrdinalIgnoreCase);   // folder in what was chosen -> its pack.json
         /// The packs it is made of, for people. Null when nothing says so.
         public string About { get { List<string> l = packs.OrderBy(p => p.Key.Length).Select(p => p.Value.About).Distinct().ToList(); return l.Count == 0 ? null : "Pack: " + string.Join("; ", l.Take(3)) + (l.Count > 3 ? " and " + (l.Count - 3) + " more" : "") + "."; } }
+        /// Where the packs say that their updates are.
+        public string Links { get { string s = string.Concat(packs.Values.Select(p => p.Url).Where(u => u.Length > 0).Distinct().Take(3).Select(u => " Updates: " + u)).Trim(); return s.Length > 0 ? s : null; } }
         public bool Cut { get; private set; }     // there was more than it looks through
         private string temp, root; private int dirs;
         private const int MostDirs = 20000, MostItems = 2000; private const long MostBytes = 4000000000;
@@ -173,7 +243,11 @@ namespace ItemMaker
             }
             if (StoryPack.Is(root)) throw new Exception("This is a series with characters, not items. Open it under Characters and series, with Open a series file.");
             Look(root, 0);
+            // a pack that only holds other packs is nothing but a wrapper, version 1.13.0 made some
+            string Near(string under) => packs.Keys.Where(k => k.Length == 0 || (under + "/").StartsWith(k + "/", StringComparison.OrdinalIgnoreCase)).OrderByDescending(k => k.Length).FirstOrDefault();
+            var used = new HashSet<string>(Items.Select(f => Near(f.Under)).Where(k => k != null), StringComparer.OrdinalIgnoreCase); foreach (string k in packs.Keys.Where(k => !used.Contains(k)).ToList()) packs.Remove(k);
             foreach (Found f in Items) Compare(f);
+            Sort();
         }
 
         private void Unpack(string path)
@@ -413,6 +487,7 @@ namespace ItemMaker
             string home = ItemFolders.Root; List<Found> loose = all.Where(f => Top(f.Under) == null).ToList(); var homes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (string t in all.Select(f => Top(f.Under)).Where(t => t != null).Distinct(StringComparer.OrdinalIgnoreCase))
             {
+                if (packs[t].Same(PackInfo.Single)) { homes[t] = ItemFolders.Root; continue; }
                 string name = CleanName(t.Length > 0 ? t.Split('/').Last() : packs[t].Name), at = Path.Combine(ItemFolders.Root, name);
                 for (int n = 2; File.Exists(at) || homes.ContainsValue(at) || Directory.Exists(at) && (ItemFolders.IsItem(at) || !packs[t].Same(PackInfo.Read(at))); n++) at = Path.Combine(ItemFolders.Root, name + "-" + n);
                 homes[t] = at;
@@ -461,7 +536,7 @@ namespace ItemMaker
             foreach (var p in packs.Where(p => Top(p.Key) != null && homes.ContainsKey(Top(p.Key))))
             {
                 string top = Top(p.Key), at = homes[top]; foreach (string x in p.Key.Substring(top.Length).Split('/')) if (x.Length > 0) at = Path.Combine(at, CleanName(x));
-                try { if (Directory.Exists(at) && !ItemFolders.IsItem(at)) File.WriteAllBytes(Path.Combine(at, PackInfo.FileName), p.Value.Bytes); } catch (Exception) { }
+                try { if (at != ItemFolders.Root && Directory.Exists(at) && !ItemFolders.IsItem(at)) File.WriteAllBytes(Path.Combine(at, PackInfo.FileName), p.Value.Bytes); } catch (Exception) { }
             }
             return done;
         }

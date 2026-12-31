@@ -362,22 +362,25 @@ namespace ItemMaker
         public static bool Hidden(string folder) => Up(folder).Any(Closed);
         /// The folder of an item is opened, when the item itself is.
         public static bool Still;   // while items are being moved around, nothing opens by itself
-        public static bool Reveal(string dir) { if (Still) return false; List<string> shut = Up(ItemFolders.Under(dir)).Where(Closed).ToList(); foreach (string f in shut) closed.Remove(f); if (shut.Count > 0) Keep(); return shut.Count > 0; }
+        public static bool Reveal(string dir) { if (Still) return false; List<string> shut = Up(ItemFolders.Under(dir) is string u && u.Length > 0 ? u : Other).Where(Closed).ToList(); foreach (string f in shut) closed.Remove(f); if (shut.Count > 0) Keep(); return shut.Count > 0; }
         public static string Outer(string folder) => folder.Contains('/') ? folder.Substring(0, folder.LastIndexOf('/')) : "";
+        /// Stands for the items in no pack or folder. No folder can be called this.
+        public const string Other = "*";
         private static IEnumerable<string> Up(string folder) { for (string f = folder; f.Length > 0; f = Outer(f)) yield return f; }
         public static int Depth(string folder) => folder.Length == 0 ? 0 : folder.Count(c => c == '/') + 1;
 
-        /// The loose items first, as "", then every folder with what lies directly in it.
+        /// Every folder with what lies directly in it, and then the single items as Other, which is always there.
         public static List<KeyValuePair<string, List<Item>>> Of(List<Item> all)
         {
             var by = new Dictionary<string, List<Item>>(StringComparer.OrdinalIgnoreCase) { [""] = new List<Item>() };
             foreach (string e in Folders.All()) by[e] = new List<Item>();
             foreach (Item it in all) { string u = ItemFolders.Under(it.Dir); foreach (string f in Up(u)) if (!by.ContainsKey(f)) by[f] = new List<Item>(); by[u].Add(it); }
-            return by.OrderBy(b => string.Join("\u0001", b.Key.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).ToList();
+            by[Other] = by[""]; by.Remove("");
+            return by.OrderBy(b => b.Key == Other).ThenBy(b => string.Join("\u0001", b.Key.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).ToList();
         }
-        public static bool In(Item it, string folder) => (ItemFolders.Under(it.Dir) + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-        public static string Name(string folder) => folder.Substring(folder.LastIndexOf('/') + 1).TrimStart('_');
-        public static string About(string folder, int items, int broken) => (items == 0 ? "Empty" : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
+        public static bool In(Item it, string folder) => folder == Other ? ItemFolders.Under(it.Dir).Length == 0 : (ItemFolders.Under(it.Dir) + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+        public static string Name(string folder) => folder == Other ? "Other" : folder.Substring(folder.LastIndexOf('/') + 1).TrimStart('_');
+        public static string About(string folder, int items, int broken) => (Folders.IsPack(folder) ? "Pack, " : "") + (items == 0 ? (Folders.IsPack(folder) ? "empty" : "Empty") : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
     }
 
     /// Making, naming and filling the folders that items lie in. They are plain folders in Items, written here as "Series/Volumes".
@@ -385,7 +388,7 @@ namespace ItemMaker
     {
         private static readonly List<KeyValuePair<string, string>> moves = new List<KeyValuePair<string, string>>();
 
-        public static string Full(string folder) => folder.Length == 0 ? ItemFolders.Root : Path.Combine(ItemFolders.Root, folder.Replace('/', Path.DirectorySeparatorChar));
+        public static string Full(string folder) => folder.Length == 0 || folder == Folds.Other ? ItemFolders.Root : Path.Combine(ItemFolders.Root, folder.Replace('/', Path.DirectorySeparatorChar));
         /// Every folder that is not an item, the empty ones too.
         public static List<string> All() { var found = new List<string>(); if (ItemFolders.Root != null && Directory.Exists(ItemFolders.Root)) ItemFolders.Look(ItemFolders.Root, 0, new List<string>(), found); return found.Select(d => ItemFolders.Under(Path.Combine(d, "x"))).ToList(); }
 
@@ -406,6 +409,12 @@ namespace ItemMaker
             string at = ""; foreach (string p in n.Split('/')) { at += (at.Length > 0 ? "/" : "") + p; if (ItemFolders.IsItem(Full(at))) return "\u201C" + p + "\u201D is the folder of an item. Choose another name."; }
             return Directory.Exists(Full(n)) || File.Exists(Full(n)) ? "There is already a folder with this name." : null;
         }
+
+        /// Every folder in Items is a pack, also one from before there were packs. Folders inside only when they have a pack.json.
+        public static bool IsPack(string folder) => folder.Length > 0 && folder != Folds.Other && (!folder.Contains('/') || PackInfo.Read(Full(folder)) != null);
+        /// Where an item can be moved to: packs and folders, and out of them.
+        public static List<string> Places() => All().OrderBy(f => string.Join("\u0001", f.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).Concat(new[] { Folds.Other }).ToList();
+        public static string Kind(string folder) => folder == Folds.Other ? "Single items" : IsPack(folder) ? "Pack" + (PackInfo.Read(Full(folder)) is PackInfo p && p.Author.Length > 0 ? " by " + p.Author : "") : "Folder";
 
         public static void Begin() => moves.Clear();
         /// Where something is now that was there before Begin.
@@ -444,6 +453,21 @@ namespace ItemMaker
         }
         /// A new folder, or an old one under the name it has now, with exactly these items.
         public static void Arrange(string old, string name, List<string> dirs) { if (old == null) Make(name); else Rename(old, name); Fill(Clean(name), dirs.Select(Now).ToList()); }
+        /// The folder that a pack with this name lies in. An old one keeps its place, and its folder too while the name stays. "_" at the start switches it off.
+        public static string ForPack(string old, string typed)
+        {
+            string n = PackInfo.Clean(typed); bool off = n.StartsWith("_"); n = n.TrimStart('_').Trim(); if (n.Length == 0) return "";
+            if (old != null && PackTyped(old) == (off ? "_" : "") + n) return old;
+            string outer = old == null ? "" : Folds.Outer(old); return (outer.Length > 0 ? outer + "/" : "") + (off ? "_" : "") + Import.CleanName(n);
+        }
+        /// The name of a pack, as it is typed.
+        public static string PackTyped(string folder) => (folder.Substring(folder.LastIndexOf('/') + 1).StartsWith("_") ? "_" : "") + (PackInfo.Read(Full(folder))?.Name ?? Folds.Name(folder));
+        /// Makes a pack, or changes one, or makes a folder one. Gives back its folder.
+        public static string ArrangePack(string old, PackInfo pack, List<string> dirs)
+        {
+            string now = ForPack(old, pack.Name); pack.Name = PackInfo.Clean(pack.Name).TrimStart('_').Trim();
+            bool mine = old == null || PackInfo.Read(Full(old)) == null; Arrange(old, now, dirs); pack.Store(Full(now)); if (mine) PackInfo.Remember(pack.Author); return now;
+        }
         /// Takes a folder away. Everything in it goes one folder up. False when it had other files, so it is still there.
         public static bool Remove(string folder)
         {

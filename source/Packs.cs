@@ -50,7 +50,7 @@ namespace CustomItems
             l.Add(("", LocText.Pick("Everything", "すべて")));
             foreach (Pack p in all) l.Add((p.Key, p.Author.Length > 0 ? p.Name + LocText.Pick(" by ", " / ") + p.Author : p.Name));
             foreach (var g in all.Where(p => p.Author.Length > 0).GroupBy(p => p.Author, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)) l.Add(("by:" + g.Key.ToLowerInvariant(), LocText.Pick("All packs by ", "すべてのパック / ") + g.Key));
-            if (of.Values.Any(p => p == null)) l.Add(("none", LocText.Pick("Not in a pack", "パックなし")));
+            if (of.Values.Any(p => p == null)) l.Add(("none", LocText.Pick("Other", "その他")));
             return l;
         }
         /// Changes whenever the button has to be made again.

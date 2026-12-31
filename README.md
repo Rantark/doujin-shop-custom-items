@@ -27,7 +27,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 - **Available from day** makes an item wait: until that day of your save, the store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
 - On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
 - If you leave the app without saving, your changes wait there until you quit the game.
-- Ctrl+S saves, Ctrl+N starts a new item.
+- Ctrl+S saves, Ctrl+N starts a new item in the pack of the item on screen.
 
 `Custom Item Maker.exe` in the game folder is the same editor as a Windows program, if you took a download that has it. Use whichever you like, both work on the same `Items` folder.
 There you can also drop files onto the window. What you save there while the game runs is loaded when you next press the **Custom** tab.
@@ -250,13 +250,13 @@ The songs are in the `Music` folder of the mod. They stay on your PC and are nev
 
 ## Share items, and add items from others
 
-**Export**, in both editors, packs items or whole folders into a zip file that you can upload or send. Tick a folder to take everything in it, give the pack a name, your name and a version, and choose where to save it.
-Every pack has a folder of its own with a small `pack.json` that holds those three. The zip is laid out like the game's folder (`BepInEx/plugins/CustomItems/Items/<pack>/`), so others can import it or unzip it right into the game.
+**Export**, in both editors, puts packs into a zip file that you can upload or send. Tick the packs, or single items, and choose where to save the file.
+Every pack stays in its own folder. Single items lie in a folder called `Other` in the zip, and are single items again for whoever imports them. **Increment version** raises the version of the packs, for example from 1.0.0 to 1.1.0, in the zip and in your own `pack.json`. The zip is laid out like the game's folder (`BepInEx/plugins/CustomItems/Items/<pack>/`), so others can import it or unzip it right into the game.
 Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
 
-**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are under **Custom** at once.
+**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see the packs and single items that were found and choose what to add. The new items are under **Custom** at once.
 
-- A pack stays together in its own folder. When you already have that pack, new items go into the same folder. Items without a pack are kept in a folder with the name of the zip.
+- A pack stays together in its own folder. When you already have that pack, new items go into the same folder. Several items without a pack become a pack with the name of the zip.
 - If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
 - **Items made with another program** are read as well as possible: a JSON file per item, or one with a list of items, that gives a title and names a picture. If something is missing, such as the type or the rating, the list says what was assumed. Check those items after adding them.
 - Folders with only pictures are found too. They become manga, and are only added when you tick them.
@@ -264,11 +264,33 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 - Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
 - Without the editor: unzip a pack made with Export into the game's folder, where `DoujinShopSimulator.exe` is. Packs made before version 1.13 go into the `Items` folder.
 
-With folders or packs in `Items`, the **Custom** tab in the game has a **Pack** button: choose one pack, or everything by one maker.
+With packs in `Items`, the **Custom** tab in the game has a **Pack** button: choose one pack, everything by one maker, or **Other** for the single items.
+
+## Packs
+
+A pack is a folder of items that belong together. Packs are optional: single items are listed under **Other**. Every folder in `Items` counts as a pack, also those you made before.
+
+- **New pack**, at the top of the item list, asks for a name, who made it, a version and, if you like, a web page where updates are. You can tick items that should go into it.
+- **New item** under a pack makes an item in that pack. **New item** under Other makes a single item.
+- The pencil beside a pack changes it, adds a folder inside it, or removes it and keeps its items.
+- **Move**, at the top of an item, puts it into another pack or folder, or under Other. You can also drag it there in the list. It stays the same item for your saves.
+
+The details are in `pack.json` in the pack's folder:
+
+```json
+{
+  "name": "My pack",
+  "author": "Your name",
+  "version": "1.0.0",
+  "url": "https://example.com/my-pack"
+}
+```
+
+`url` is optional.
 
 ## Folders and IDs
 
-- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. Press **New folder** to make one: give it a name and tick the items that belong in it. The pencil beside a folder renames it, changes what is in it, or removes it and keeps its items. You can also drag an item onto a folder. A duplicate is saved next to the first one.
+- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. To sort a large pack, press its pencil and then **Add a folder inside this pack**. A duplicate is saved next to the first one.
 - Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
 - **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
 - The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name. When you change the ID, the folder gets the new ID as its name.

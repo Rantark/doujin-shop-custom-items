@@ -72,9 +72,9 @@ namespace CustomItems.Maker
         {
             VisualElement col = Col().Back(Pink).Round(10).Pad(14, 10).Gap(0, 12);
             col.style.width = 268; col.style.flexShrink = 0;
-            col.Add(Primary("+  New item", New).Gap(0, 2, 16, 2));
-            col.Add(Row().Gap(0, 0, 4, 6).Put(Caption("Your items").Gap(), Kit.Fill(), Link("New folder", () => EditFolder(null))));
-            col.Add(listEmpty = Hint("Nothing here yet. Choose a type, add a cover, and press Save. Your item will appear here.").Gap(0, 6, 0, 6));
+            col.Add(Primary("+  New pack", () => EditFolder(null, true)).Gap(0, 2, 16, 2));
+            col.Add(Row().Gap(0, 0, 4, 6).Put(Caption("Your items").Gap()));
+            col.Add(listEmpty = Hint("Nothing here yet. Press New item for a single item, or New pack for items that belong together.").Gap(0, 6, 0, 6));
             ScrollView s = Scroll(); list = s.contentContainer; col.Add(s);
             Label news = Text("", 15, true); news.style.whiteSpace = WhiteSpace.Normal;
             Button install = Primary("Update now", ItemMaker.Updates.Install).Gap(10);
@@ -96,7 +96,7 @@ namespace CustomItems.Maker
             void H(string s) => f.Add(Title(s));
 
             heading = Text("", 26, true, null, false); heading.style.flexShrink = 1; heading.style.flexGrow = 1;
-            actions = Row().Put(toggle = Small("", Toggle).Gap(0, 6), Small("Duplicate", Duplicate).Gap(0, 6), Small("Delete", Delete, Bad)); actions.style.flexShrink = 0;
+            actions = Row().Put(toggle = Small("", Toggle).Gap(0, 6), Small("Move", OpenMove).Gap(0, 6), Small("Duplicate", Duplicate).Gap(0, 6), Small("Delete", Delete, Bad)); actions.style.flexShrink = 0;
             VisualElement top = Row().Put(heading, actions); top.style.minHeight = 38; f.Add(top);
             f.Add(notice = Col().Back(new Color(1, .945f, .84f)).Border(1, new Color(.9f, .72f, .36f)).Round(8).Pad(10, 14).Gap(12).Put(noticeText = Text("", 15)));
 
@@ -250,7 +250,8 @@ namespace CustomItems.Maker
             BitmapSource.Textures.Clear();
             Item = it; if (built && it.Dir != null && Folds.Reveal(it.Dir)) Fold(); Dirty = false; Fill(); Say("", true); scroll.scrollOffset = Vector2.zero; SelectCurrent(); TurnTo(-24, false);
         }
-        public void New() => LeaveItem(() => { Open(new Item()); });
+        /// A new item where the one on screen is.
+        public void New() => NewIn(Item?.Dir != null && ItemFolders.Under(Item.Dir) is string u && u.Length > 0 ? u : Folds.Other);
 
         /// Goes on when the item on screen may be replaced: nothing to save, saved now, or given up.
         private void LeaveItem(Action then)
@@ -704,12 +705,13 @@ namespace CustomItems.Maker
             Label about = Text("", 14, false, Soft, false); VisualElement words = Col().Put(Text(Folds.Name(folder), 15, true, null, false), about); words.style.flexShrink = 1; words.style.flexGrow = 1; words.style.minWidth = 0;
             Button fold = Tap(() => { Folds.Turn(folder); Fold(); }, arrow, words).Pad(6, 8); fold.style.justifyContent = Justify.FlexStart; fold.style.flexGrow = fold.style.flexShrink = 1; fold.style.minWidth = 0;
             VisualElement pen = Sign("edit"); pen.style.width = pen.style.height = 18; Button change = Tap(() => EditFolder(folder), pen).Size(28, 28); change.style.flexShrink = 0; change.tooltip = "Rename, fill or remove this folder";
-            VisualElement line = Row().Round(8).Gap(4, 0, 3).Put(fold, change); line.style.marginLeft = (Folds.Depth(folder) - 1) * 10; line.style.flexShrink = 0;
+            VisualElement line = Row().Round(8).Gap(4, 0, 3).Put(fold); bool main = folder == Folds.Other || Folds.Depth(folder) == 1; if (!main) { Button plus = Tap(() => NewIn(folder), Text("+", 20, true)).Size(28, 28); plus.style.flexShrink = 0; plus.style.justifyContent = Justify.Center; plus.tooltip = "New item in " + Folds.Name(folder); line.Put(plus); } if (folder != Folds.Other) line.Put(change); line.style.marginLeft = (Folds.Depth(folder) - 1) * 10; line.style.flexShrink = 0;
+            if (main) { Button add = Tap(() => NewIn(folder), Text("+  New item", 15, true, Berry, false)).Pad(6, 8).Gap(0, 0, 3, 10); add.style.justifyContent = Justify.FlexStart; list.Insert(head, add); rows.Add((add, folder)); }
             list.Insert(head, line); rows.Add((line, Folds.Outer(folder))); heads[folder] = (arrow, about, all.Count(i => Folds.In(i, folder)));
             }
             foreach (var h in heads) h.Value.Item2.text = Folds.About(h.Key, h.Value.Item3, faults.Where(f => (f.Key + "/").StartsWith(h.Key + "/", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Value));
             Fold();
-            listEmpty.Show(list.childCount == 0);
+            listEmpty.Show(all.Count == 0);
             SelectCurrent();
         }
         private readonly List<(VisualElement, string)> rows = new List<(VisualElement, string)>(); private readonly Dictionary<string, (VisualElement, Label, int)> heads = new Dictionary<string, (VisualElement, Label, int)>();
