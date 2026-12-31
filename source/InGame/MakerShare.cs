@@ -45,7 +45,8 @@ namespace CustomItems.Maker
             protected void Say(string s, bool good) { status.text = s ?? ""; status.style.color = good ? Good : Bad; status.Show(!string.IsNullOrEmpty(s)); }
             /// Shows what is going on first: large packs take a moment.
             protected void Work(string what, Action act) { working = true; Say(what, true); schedule.Execute(() => { try { act(); } catch (Exception e) { Say(e.Message, false); } finally { working = false; } }).StartingIn(60); }
-            protected void Empty() { lines.Clear(); list.Clear(); foreach (Texture2D t in textures) UnityEngine.Object.Destroy(t); textures.Clear(); }
+            private int drawn;
+            protected void Empty() { drawn++; lines.Clear(); list.Clear(); foreach (Texture2D t in textures) UnityEngine.Object.Destroy(t); textures.Clear(); }
             public override void Close() { if (closed || working) return; closed = true; Empty(); Gone(); RemoveFromHierarchy(); }
             protected virtual void Gone() { }
 
@@ -53,7 +54,7 @@ namespace CustomItems.Maker
             {
                 var line = new Line { On = on && can, Can = can }; lines.Add(line);
                 Button tick = Check("", v => { line.On = v; Count(); }, out line.Show); line.Show(line.On); tick.SetEnabled(can); tick.style.alignSelf = Align.Center;
-                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 12, 0, 4); pic.style.flexShrink = 0; Texture2D t = screen.Thumb(picture); if (t != null) { screen.thumbs.Remove(t); textures.Add(t); pic.Picture(t); }
+                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 12, 0, 4); pic.style.flexShrink = 0; int now = drawn; Thumb(pic, picture, textures, () => !closed && now == drawn);
                 VisualElement text = Col().Put(Text(name, 17, true, null, false), about.Length > 0 ? Text(about, 15, false, Soft, false) : null, string.IsNullOrEmpty(note) ? null : Text(note, 15, false, bad ? Bad : Soft)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 VisualElement row = Row().Gap(0, 0, 10).Put(tick, pic, text); row.style.flexShrink = 0; list.Add(row); return row;
             }

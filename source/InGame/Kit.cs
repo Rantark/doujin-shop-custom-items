@@ -279,8 +279,13 @@ namespace CustomItems.Maker
         }
 
         /// Every frame: hands over what was chosen. Until then the file window stays in front of the game.
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<Action> posts = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        /// From any thread: to be done in one of the next frames.
+        public static void Post(Action a) => posts.Enqueue(a);
+
         public static void Tick()
         {
+            for (int i = 0; i < 6 && posts.TryDequeue(out Action a); i++) try { a(); } catch (Exception e) { Plugin.Log.LogError(e); }
             if (!open) return;
             if (!closed) { Mind(); return; }
             if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }

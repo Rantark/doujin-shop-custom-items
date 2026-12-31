@@ -387,15 +387,20 @@ namespace System.Windows.Media.Imaging
             get
             {
                 if (texture != null) return texture;
+                Textures.Add(texture = Copy());
+                return texture;
+            }
+        }
+        /// Another one, for whoever wants to give it back.
+        internal UnityEngine.Texture2D Copy()
+        {
                 var px = new byte[PixelWidth * PixelHeight * 4]; var flip = new byte[px.Length]; int row = PixelWidth * 4;
                 CopyPixels(px, row, 0);
                 for (int y = 0; y < PixelHeight; y++) Buffer.BlockCopy(px, y * row, flip, (PixelHeight - 1 - y) * row, row);
-                texture = new UnityEngine.Texture2D(PixelWidth, PixelHeight, UnityEngine.TextureFormat.BGRA32, true) { hideFlags = UnityEngine.HideFlags.HideAndDontSave, wrapMode = UnityEngine.TextureWrapMode.Clamp, filterMode = UnityEngine.FilterMode.Trilinear };
-                texture.SetPixelData(flip, 0);
-                texture.Apply(true, true);
-                Textures.Add(texture);
-                return texture;
-            }
+                var made = new UnityEngine.Texture2D(PixelWidth, PixelHeight, UnityEngine.TextureFormat.BGRA32, true) { hideFlags = UnityEngine.HideFlags.HideAndDontSave, wrapMode = UnityEngine.TextureWrapMode.Clamp, filterMode = UnityEngine.FilterMode.Trilinear };
+                made.SetPixelData(flip, 0);
+                made.Apply(true, true);
+                return made;
         }
         /// Everything made since the editor was opened; given back when another item is.
         internal static readonly List<UnityEngine.Texture2D> Textures = new List<UnityEngine.Texture2D>();

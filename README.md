@@ -501,6 +501,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 - If you delete a floor or wallpaper, the rooms that had it get the shop's own look back the next time you load. If you add it again later, you have to buy it again.
 - With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
 - If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").
+- The first start after adding many items takes longer: their finished textures are made once and kept in `BepInEx/cache/CustomItems`, about 3.5 MB per item. You can delete that folder at any time; it is made again.
 - The source is in `source`. `build.bat` rebuilds it with the .NET SDK.
 - To run the game without mods, rename `winhttp.dll` in the game folder.
 

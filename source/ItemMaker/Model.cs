@@ -383,6 +383,62 @@ namespace ItemMaker
         public static string About(string folder, int items, int broken) => (Folders.IsPack(folder) ? "Pack, " : "") + (items == 0 ? (Folders.IsPack(folder) ? "empty" : "Empty") : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
     }
 
+    /// The small pictures in lists. They are read on other threads, so that a list is there at once however many items it has,
+    /// and kept until their file changes.
+    public static class Thumbs
+    {
+        private const int High = 100;
+        private class One { public long Size; public DateTime Written, Read; public bool Done; public BitmapSource Image; public readonly List<Action> Waiting = new List<Action>(); }
+        private static readonly Dictionary<string, One> known = new Dictionary<string, One>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Queue<KeyValuePair<string, One>> line = new Queue<KeyValuePair<string, One>>();
+        private static readonly int most = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 1));
+        private static int busy;
+
+        /// True when the answer is known already: the picture, or null when there is none that can be read.
+        /// Otherwise `then` gets that answer later, by way of `post`, which brings it to the thread of the list.
+        public static bool Get(string path, out BitmapSource image, Action<Action> post, Action<BitmapSource> then)
+        {
+            image = null;
+            if (path == null) return true;
+            var f = new FileInfo(path);
+            if (!f.Exists) return true;
+            lock (known)
+            {
+                // What could not be read may only have been in use, so that is tried again after a moment.
+                if (!known.TryGetValue(path, out One one) || one.Size != f.Length || one.Written != f.LastWriteTimeUtc || one.Done && one.Image == null && (DateTime.UtcNow - one.Read).TotalSeconds > 3)
+                {
+                    known[path] = one = new One { Size = f.Length, Written = f.LastWriteTimeUtc };
+                    line.Enqueue(new KeyValuePair<string, One>(path, one));
+                    if (busy < most) { busy++; System.Threading.ThreadPool.QueueUserWorkItem(_ => Work()); }
+                }
+                if (one.Done) { image = one.Image; return true; }
+                one.Waiting.Add(() => post(() => then(one.Image)));
+                return false;
+            }
+        }
+
+        private static void Work()
+        {
+            while (true)
+            {
+                KeyValuePair<string, One> next;
+                lock (known) { if (line.Count == 0) { busy--; return; } next = line.Dequeue(); }
+                BitmapSource made = null;
+                try
+                {
+                    var b = new BitmapImage();
+                    b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = High;
+                    b.StreamSource = new MemoryStream(File.ReadAllBytes(next.Key)); b.EndInit(); b.Freeze();
+                    made = b;
+                }
+                catch (Exception) { }
+                List<Action> tell;
+                lock (known) { next.Value.Image = made; next.Value.Read = DateTime.UtcNow; next.Value.Done = true; tell = next.Value.Waiting.ToList(); next.Value.Waiting.Clear(); }
+                foreach (Action a in tell) try { a(); } catch (Exception) { }
+            }
+        }
+    }
+
     /// Making, naming and filling the folders that items lie in. They are plain folders in Items, written here as "Series/Volumes".
     public static class Folders
     {

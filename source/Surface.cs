@@ -45,8 +45,15 @@ namespace CustomItems
         {
             string id = json.S("id"), folder = Path.GetFileName(dir), title = json.S("title_en") ?? json.S("title") ?? folder;
             bool floor = kind.Surface == "floor";
-            Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg"));
-            kind.Size(json.F("height"), (double)pic.width / pic.height, out double w, out double h);
+            string cover = Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg");
+            byte[] note = null; int iw = 0, ih = 0; double w = 0, h = 0;
+            Texture2D pic = Kept.Get(dir, "surface", new[] { cover }, ref note, () =>
+            {
+                Texture2D t = Art.Load(cover); iw = t.width; ih = t.height;
+                kind.Size(json.F("height"), (double)iw / ih, out double tw, out double th);
+                return new[] { Art.Finish(Art.OnWhite(t), id, Mathf.Max((float)tw, (float)th) > 1.5f ? 4096 : Art.Most) };   // seen from close by, however much of a wall it covers
+            }, () => BitConverter.GetBytes(iw).Concat(BitConverter.GetBytes(ih)).ToArray())[0];
+            kind.Size(json.F("height"), (double)BitConverter.ToInt32(note, 0) / BitConverter.ToInt32(note, 4), out w, out h);
             string about = json.S("description");
             Material material = Print(pic, id, floor, (float)w, (float)h), upstairs = null;
             if (!floor)
@@ -75,9 +82,8 @@ namespace CustomItems
             foreach (string map in m.GetTexturePropertyNames())
                 // Without its map a shiny material would count as metal all over.
                 if (map == "_MetallicGlossMap" && m.GetTexture(map) != null) m.SetTexture(map, Dull(floor)); else if (map.StartsWith("_") && !map.StartsWith("unity")) m.SetTexture(map, null);
-            Texture2D t = Art.Finish(Art.OnWhite(pic), id, Mathf.Max(w, h) > 1.5f ? 4096 : Art.Most);   // seen from close by, however much of a wall it covers
-            t.wrapMode = TextureWrapMode.Repeat;
-            m.SetTexture("_BaseMap", t);
+            pic.wrapMode = TextureWrapMode.Repeat;
+            m.SetTexture("_BaseMap", pic);
             m.SetTextureScale("_BaseMap", new Vector2(1 / w, 1 / h));
             m.SetTextureOffset("_BaseMap", Vector2.zero);
             m.SetColor("_BaseColor", new Color(.8f, .8f, .8f));   // white paint is not as white as a white picture, and the shop is lit for paint

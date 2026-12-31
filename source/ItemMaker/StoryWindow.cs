@@ -152,7 +152,7 @@ namespace ItemMaker
             {
                 string dir = x.Dir; var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Width = 190 };
                 words.Children.Add(new TextBlock { Text = x.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }); words.Children.Add(new TextBlock { Text = x.Format.Name + (x.On ? "" : ", off"), Style = (Style)res["Hint"], FontSize = 12 });
-                var cover = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel }; if (MainWindow.Thumb(Item.Find(dir, "cover")) is System.Windows.Media.Imaging.BitmapSource img) cover.Background = Ui.Crop(img, 34 / 46.0);
+                var cover = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel }; MainWindow.Thumb(cover, Item.Find(dir, "cover"));
                 var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(cover); line.Children.Add(words);
                 var b = new Button { Style = (Style)res["Link"], Content = line, Padding = new Thickness(6), Margin = new Thickness(0, 0, 6, 4), Foreground = Foreground, ToolTip = "Open " + x.Name }; AutomationProperties.SetName(b, "Open " + x.Name); b.Click += (o, e) => Go(() => Item.Load(dir, true), null); tiles.Children.Add(b);
             }

@@ -815,9 +815,10 @@ namespace ItemMaker
             return false;
         }
 
+        private int drawn;
         public void RefreshList()
         {
-            picking = true;
+            picking = true; int draw = ++drawn;
             var list = Get<ListBox>("List");
             list.Items.Clear(); heads.Clear(); var faults = new Dictionary<string, int>();
             List<Item> all = ItemFolders.All().Select(d => ItemMaker.Item.Load(d, false)).ToList();
@@ -829,10 +830,9 @@ namespace ItemMaker
                 string dir = it.Dir; bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
                 var row = new DockPanel { Opacity = it.On ? 1 : .6 };
                 var thumb = new Border { Width = 34, Height = 46, CornerRadius = new CornerRadius(3), Background = Ui.Panel, Margin = new Thickness(0, 0, 10, 0) };
-                BitmapSource img = Thumb(ItemMaker.Item.Find(dir, "cover") ?? ItemMaker.Item.Find(dir, "pack") ?? ItemMaker.Item.Find(dir, "header"));
-                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                bool there = Thumb(thumb, ItemMaker.Item.Find(dir, "cover") ?? ItemMaker.Item.Find(dir, "pack") ?? ItemMaker.Item.Find(dir, "header"), () => { if (draw == drawn) RefreshList(); });
+                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || !there && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
                 if (broken) faults[under] = (faults.TryGetValue(under, out int f0) ? f0 : 0) + 1;
-                if (img != null) thumb.Background = Ui.Crop(img, 34 / 46.0);
                 row.Children.Add(thumb);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 text.Children.Add(new TextBlock { Text = it.Name, FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -921,17 +921,13 @@ namespace ItemMaker
             foreach (var h in heads) h.Value.Item1.RenderTransform = new RotateTransform(Folds.Closed(h.Key) ? -90 : 0);
         }
 
-        internal static BitmapSource Thumb(string path)
+        /// Shows a small picture, now or as soon as it is read. False when it is known that there is none; when that only turns out later, `none` is called.
+        internal static bool Thumb(Border at, string path, Action none = null)
         {
-            if (path == null) return null;
-            try
-            {
-                var b = new BitmapImage();
-                b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = 92;
-                b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit(); b.Freeze();
-                return b;
-            }
-            catch (Exception) { return null; }
+            void Show(BitmapSource i) { if (i != null) at.Background = Ui.Crop(i, 34 / 46.0); else none?.Invoke(); }
+            if (!Thumbs.Get(path, out BitmapSource img, a => at.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, a), Show)) return true;
+            if (img != null) Show(img);
+            return img != null;
         }
 
         private void SelectCurrent()

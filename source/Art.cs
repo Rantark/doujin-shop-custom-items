@@ -55,6 +55,7 @@ namespace CustomItems
             while (mip + 1 < t.mipmapCount && Mathf.Max(t.width, t.height) >> mip > 700) mip++;
             var s = new Texture2D(Mathf.Max(1, t.width >> mip), Mathf.Max(1, t.height >> mip), TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
             s.SetPixels32(t.GetPixels32(mip));
+            Kept.Watch(s);
             s.Apply(false, true);
             return s;
         }
@@ -62,6 +63,7 @@ namespace CustomItems
         /// See-through parts become white card.
         public static Texture2D OnWhite(Texture2D t)
         {
+            if (t.isReadable && !SeeThrough(t)) return t;
             Color32[] px = t.GetPixels32();
             bool clear = false;
             for (int i = 0; i < px.Length && !clear; i++) clear = px[i].a < 255;
@@ -95,6 +97,7 @@ namespace CustomItems
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 8;
             if (t.width % 4 == 0 && t.height % 4 == 0) t.Compress(false);
+            Kept.Watch(t);
             t.Apply(false, true);
             return t;
         }
@@ -157,8 +160,8 @@ namespace CustomItems
         {
             int at = t.format == TextureFormat.ARGB32 ? 0 : t.format == TextureFormat.RGBA32 || t.format == TextureFormat.BGRA32 ? 3 : -1;
             if (at < 0) return t.format != TextureFormat.RGB24;
-            var px = t.GetPixelData<byte>(0);
-            for (int i = at, n = px.Length; i < n; i += 4) if (px[i] != 255) return true;
+            ReadOnlySpan<byte> px = t.GetPixelData<byte>(0).AsReadOnlySpan();
+            for (int i = at; i < px.Length; i += 4) if (px[i] != 255) return true;
             return false;
         }
 
@@ -226,8 +229,7 @@ namespace CustomItems
 
             Picture pic = new Picture(cover);
             Color32 accent = pic.Average(0.8f);
-            var px = new Color32[Size * Size];
-            for (int i = 0; i < px.Length; i++) px[i] = accent;
+            Color32[] px = Sheet(accent);
 
             if (hasBack)
             {
@@ -274,7 +276,7 @@ namespace CustomItems
             Region(mesh, prefab.coverSlot, toRoot, Vector3.up, 0.95f, null, out _, swatches);
             Plugin.Log.LogDebug($"{line.id}: product {product:F3} card {card:F3} back {(two ? back.ToString("F3") : "-")} back of the card {(any ? cardBack.ToString("F3") : "-")}");
 
-            var paper = new Color32(248, 246, 240, 255); var px = new Color32[Size * Size]; for (int i = 0; i < px.Length; i++) px[i] = paper;
+            var paper = new Color32(248, 246, 240, 255); Color32[] px = Sheet(paper);
             var pic = new Picture(cover); if (two) { if (backPath != null) DrawFile(px, backPath, back); else pic.Draw(px, back, 4); }
             Texture2D top = null;
             try { top = cardPath != null ? Load(cardPath) : Read(ItemMaker.HeaderCard.Make(line.titleEn, line.circle, (card.z - card.x) / (card.w - card.y), picture).Bytes); } catch (Exception e) { Plugin.Log.LogWarning(line.id + ": its card is plain. " + e.Message); }
@@ -295,7 +297,8 @@ namespace CustomItems
         private static Color32[] Sheet(Color32 c)
         {
             var px = new Color32[Size * Size];
-            for (int i = 0; i < px.Length; i++) px[i] = c;
+            for (int i = 0; i < Size; i++) px[i] = c;
+            for (int done = Size; done < px.Length; done *= 2) Array.Copy(px, 0, px, done, Math.Min(done, px.Length - done));
             return px;
         }
 
@@ -440,7 +443,7 @@ namespace CustomItems
                 int sw = Mathf.Max(1, tex.width >> mip), sh = Mathf.Max(1, tex.height >> mip);
                 int x0 = Mathf.Max(0, Mathf.FloorToInt(r.x * Size) - bleed), x1 = Mathf.Min(Size - 1, Mathf.CeilToInt(r.z * Size) + bleed);
                 int y0 = Mathf.Max(0, Mathf.FloorToInt(r.y * Size) - bleed), y1 = Mathf.Min(Size - 1, Mathf.CeilToInt(r.w * Size) + bleed);
-                for (int y = y0; y <= y1; y++)
+                System.Threading.Tasks.Parallel.For(y0, y1 + 1, y =>
                 {
                     float fy = (Mathf.Clamp01((y + 0.5f - r.y * Size) / dh) * st.y + st.w) * sh - 0.5f;
                     int ya = Mathf.Clamp(Mathf.FloorToInt(fy), 0, sh - 1), yb = Mathf.Min(ya + 1, sh - 1);
@@ -455,7 +458,7 @@ namespace CustomItems
                         c.a = 255;
                         px[y * Size + x] = c;
                     }
-                }
+                });
             }
         }
     }

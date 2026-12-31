@@ -213,11 +213,13 @@ namespace CustomItems
 
         internal TcgLibrary.SetArt Prints()
         {
-            Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
-            var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id), boxSkin = Art.BoxSheet(wide, front, set.id) };
-            a.packFront = Art.Finish(front, set.id + "_pack", Art.Cover);
-            a.boxFront = Art.Finish(wide, set.id + "_box", Art.Cover);
-            return a;
+            byte[] none = null;
+            Texture2D[] t = Kept.Get(dir, "prints", new[] { pack, box }, ref none, () =>
+            {
+                Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
+                return new[] { Art.PackSheet(front, set.id), Art.BoxSheet(wide, front, set.id), Art.Finish(front, set.id + "_pack", Art.Cover), Art.Finish(wide, set.id + "_box", Art.Cover) };
+            });
+            return new TcgLibrary.SetArt { setId = set.id, packSkin = t[0], boxSkin = t[1], packFront = t[2], boxFront = t[3] };
         }
 
         /// Forgets a set and every picture of it, those on the game's card materials included.

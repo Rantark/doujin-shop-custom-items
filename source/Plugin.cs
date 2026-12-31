@@ -94,7 +94,8 @@ namespace CustomItems
                 catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
                 Live.Seen(dir);
             }
-            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms");
+            Kept.Clean();
+            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms, with {Kept.Found} finished set(s) of textures from before and {Kept.Made} new");
         }
 
         internal static bool Off(string dir) => ItemMaker.ItemFolders.Off(dir);
@@ -266,34 +267,41 @@ namespace CustomItems
                 data.packaging = source.packaging;
             }
 
-            Texture2D cover = Art.Load(coverPath), box = null;
             if (keychain)
             {
-                Keychain.Make(data, line, cover, cfg);
+                Keychain.Make(data, line, dir, coverPath, cfg);
                 if (FindImage(dir, "skin") is string own) data.skin = Art.Finish(Art.Load(own), line.id + "_skin");
                 return new Item { folder = folder, line = line, data = data };
             }
-            cover = Art.OnWhite(cover);
             bool pillow = line.format == ProductFormat.Dakimakura || line.format == ProductFormat.DakimakuraPack;   // both know the whole pillow
+            string skinPath = FindImage(dir, "skin");
+            if (skinPath == null) Titles.Bare.Add(line.id);
+            byte[] note = null;
+            Texture2D[] looks = Kept.Get(dir, "product", new[] { coverPath, skinPath, FindImage(dir, "back"), FindImage(dir, "spine") }, ref note, () =>
+            {
+            Texture2D cover = Art.OnWhite(Art.Load(coverPath)), box = null, skin = null;
             // Its box has a picture of its own, else the upper part of the pillow: the middle would leave the head out.
             if (pillow && FindImage(dir, "spine") is string front) box = Art.OnWhite(Art.Load(front));
             if (box != null && box.width < box.height * .3f) { Object.Destroy(box); box = null; }   // the spine of a book it was before
             if (pillow && box == null) box = Art.Upper(cover, ProductFormats.FrontAspect(ProductFormat.DakimakuraPack));
-            string skinPath = FindImage(dir, "skin");
             if (skinPath != null)
             {
-                data.skin = Art.Finish(Art.Load(skinPath), line.id + "_skin");
+                skin = Art.Finish(Art.Load(skinPath), line.id + "_skin");
             }
             else
             {
                 Product prefab = data.prefab != null ? data.prefab.GetComponent<Product>() : null;
                 if (prefab == null) prefab = cfg.ProductPrefab(line.format);
-                Titles.Bare.Add(line.id);
-                if (prefab != null) data.skin = Art.BuildSkin(prefab, line, box ?? cover, FindImage(dir, "back"), pillow ? null : FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
+                if (prefab != null) skin = Art.BuildSkin(prefab, line, box ?? cover, FindImage(dir, "back"), pillow ? null : FindImage(dir, "spine"), line.format == ProductFormat.Goods && !string.IsNullOrEmpty(like) ? ItemMaker.Pic.Load(coverPath) : null);
             }
             // Goods come in many shapes, so nothing is cut off those.
-            data.cover = Art.Finish(cover, line.id, pillow ? Art.Tall : data.skin != null ? Art.Cover : Art.Most,
+            cover = Art.Finish(cover, line.id, pillow ? Art.Tall : skin != null ? Art.Cover : Art.Most,
                 line.format == ProductFormat.Goods ? 0f : ProductFormats.FrontAspect(pillow ? ProductFormat.Dakimakura : line.format));
+            if (line.format == ProductFormat.DakimakuraPack) box = Art.Finish(box, line.id + "_box", Art.Cover, ProductFormats.FrontAspect(ProductFormat.DakimakuraPack));
+            else if (box != null) { Object.Destroy(box); box = null; }
+            return new[] { skin, cover, box };
+            });
+            data.skin = looks[0]; data.cover = looks[1];
             var item = new Item { folder = folder, line = line, data = data };
             if (line.format == ProductFormat.DakimakuraPack)
             {
@@ -302,7 +310,7 @@ namespace CustomItems
                 item.pillow.name = line.id;
                 item.pillow.format = ProductFormat.Dakimakura;
                 item.pillow.skin = null;
-                data.cover = Art.Finish(box, line.id + "_box", Art.Cover, ProductFormats.FrontAspect(ProductFormat.DakimakuraPack));
+                data.cover = looks[2];
                 data.name = data.id = line.id + "_pack";
             }
             return item;

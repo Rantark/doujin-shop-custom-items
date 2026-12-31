@@ -38,14 +38,24 @@ namespace CustomItems
                 box.size = size;
                 box.center = new Vector3(0f, size.y * .5f, 0f);
                 (w, h, d) = (size.x, size.y, size.z);
-                if (Item.FindImage(dir, "cover") is string shown) picture = Art.Finish(Art.Load(shown), id);
+                if (Item.FindImage(dir, "cover") is string shown) { byte[] none = null; picture = Kept.Get(dir, "cover", new[] { shown }, ref none, () => new[] { Art.Finish(Art.Load(shown), id) })[0]; }
             }
             else
             {
-                Texture2D pic = Art.Load(Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg"));
-                picture = Art.Small(pic);
-                kind.Size(height, (double)pic.width / pic.height, out double pw, out double ph);
-                go = Build(kind.Id, id, pic, (float)pw, (float)ph, out w, out h, out d);
+                string cover = Item.FindImage(dir, "cover") ?? throw new Exception("there is no cover.png or cover.jpg");
+                // Its size and how solid it is are kept along with the textures.
+                byte[] note = null, solid = null; int iw = 0, ih = 0;
+                Texture2D[] looks = Kept.Get(dir, "print", new[] { cover }, ref note, () =>
+                {
+                    Texture2D pic = Art.Load(cover);
+                    iw = pic.width; ih = pic.height;
+                    Outline.Grid(iw, ih, out int gw, out int gh); solid = Art.Alpha(pic, gw, gh);
+                    return new[] { Art.Small(pic), Art.Finish(Art.OnWhite(pic), id) };
+                }, () => BitConverter.GetBytes(iw).Concat(BitConverter.GetBytes(ih)).Concat(solid).ToArray());
+                iw = BitConverter.ToInt32(note, 0); ih = BitConverter.ToInt32(note, 4);
+                picture = looks[0];
+                kind.Size(height, (double)iw / ih, out double pw, out double ph);
+                go = Build(kind.Id, id, looks[1], () => { Outline.Grid(iw, ih, out int gw, out int gh); return Outline.Trace(note.Skip(8).ToArray(), gw, gh); }, (float)pw, (float)ph, out w, out h, out d);
             }
             go.name = "DR_Custom_" + id;
             go.transform.SetParent(Models.Shelf, false);
@@ -69,7 +79,7 @@ namespace CustomItems
             return deco;
         }
 
-        private static GameObject Build(string kind, string id, Texture2D pic, float pw, float ph, out float w, out float h, out float d)
+        private static GameObject Build(string kind, string id, Texture2D pic, Func<Outline> trace, float pw, float ph, out float w, out float h, out float d)
         {
             var b = new Shape();
             (w, h, d) = (pw, ph, .02f);
@@ -111,7 +121,7 @@ namespace CustomItems
                 }
                 case "floor_sticker":
                 {
-                    Outline o = Art.Trace(pic);
+                    Outline o = trace();
                     b.Flat(Look.Print(pic, id, .1f), o, pw, ph);
                     h = .01f; d = ph;
                     break;
@@ -119,7 +129,7 @@ namespace CustomItems
                 case "cutout":
                 {
                     const float card = .006f, plate = .014f;
-                    Outline o = Art.Trace(pic);
+                    Outline o = trace();
                     float low = (float)o.Y.Max(), high = (float)o.Y.Min(), left = (float)o.X.Min(), right = (float)o.X.Max();
                     float mid = (left + right) / 2;
                     // The whole board, border included, is as high as asked for.
@@ -169,7 +179,7 @@ namespace CustomItems
         {
             Material m = Copy("DR_PosterFrame_AA_00", "M_DR_PosterAA");
             m.name = "custom_" + id;
-            m.SetTexture("_BaseMap", Art.Finish(Art.OnWhite(pic), id));
+            m.SetTexture("_BaseMap", pic);
             m.SetColor("_BaseColor", Color.white);
             if (smooth >= 0f) m.SetFloat("_Smoothness", smooth);
             return m;
@@ -186,15 +196,20 @@ namespace CustomItems
             return plain[name] = m;
         }
 
-        public static Material Model(ModelFile.Mat from, string id, Dictionary<byte[], Texture2D> pics)
+        public static Material Model(ModelFile.Mat from, string id, Dictionary<byte[], Texture2D> pics, string path)
         {
             Texture2D Tex(byte[] file, bool colour)
             {
                 if (file == null) return null;
                 if (pics.TryGetValue(file, out Texture2D t)) return t;
-                t = new Texture2D(2, 2, TextureFormat.RGBA32, true, !colour);
-                if (!t.LoadImage(file)) { Object.Destroy(t); return pics[file] = null; }
-                t = Art.Finish(t, id, linear: !colour);
+                byte[] none = null;
+                t = Kept.Get(Path.GetDirectoryName(path), Path.GetFileName(path) + "|" + pics.Count, new[] { path }, ref none, () =>
+                {
+                    var made = new Texture2D(2, 2, TextureFormat.RGBA32, true, !colour);
+                    if (made.LoadImage(file)) return new[] { Art.Finish(made, id, linear: !colour) };
+                    Object.Destroy(made); return new Texture2D[] { null };
+                })[0];
+                if (t == null) return pics[file] = null;
                 t.wrapMode = TextureWrapMode.Repeat;
                 return pics[file] = t;
             }
@@ -367,7 +382,7 @@ namespace CustomItems
             var body = new GameObject("Model") { layer = layer };
             body.transform.SetParent(root.transform, false);
             body.AddComponent<MeshFilter>().sharedMesh = mesh;
-            body.AddComponent<MeshRenderer>().sharedMaterials = groups.Select(g => Look.Model(g.Key, id, pics)).ToArray();
+            body.AddComponent<MeshRenderer>().sharedMaterials = groups.Select(g => Look.Model(g.Key, id, pics, path)).ToArray();
             Plugin.Log.LogInfo($"{id}: 3D model with {file.Triangles} triangles, {size.x:F2} x {size.y:F2} x {size.z:F2} m" + (file.Note != null ? ". " + file.Note : ""));
             return root;
         }

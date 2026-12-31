@@ -681,8 +681,10 @@ namespace CustomItems.Maker
 
         // ---- the list
 
+        private int drawn;
         public void RefreshList()
         {
+            int draw = ++drawn;
             foreach (Texture2D t in thumbs) UnityEngine.Object.Destroy(t);
             thumbs.Clear(); list.Clear(); rows.Clear(); heads.Clear(); var faults = new Dictionary<string, int>();
             List<Item> all = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
@@ -692,10 +694,10 @@ namespace CustomItems.Maker
             foreach (Item it in part.Value)
             {
                 string dir = it.Dir; bool twin = it.On && all.Any(o => o != it && o.On && o.Id == it.Id);
-                Texture2D img = Thumb(Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"));
-                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || img == null && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
+                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0;
+                bool there = Thumb(pic, Item.Find(dir, "cover") ?? Item.Find(dir, "pack") ?? Item.Find(dir, "header"), thumbs, () => draw == drawn, RefreshList);
+                bool broken = twin || it.Problem != null || it.Format.IsSet && it.Entries.Count == 0 || !there && !it.Format.IsSet && !(it.Format.Id == "prop" && Shape3D.Find(dir) != null);
                 if (broken) faults[under] = (faults.TryGetValue(under, out int f0) ? f0 : 0) + 1;
-                VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
                 VisualElement text = Col().Put(Text(it.Name, 15, true, null, false), Text(twin ? "Same ID as another item" : broken ? "Needs fixing" : it.Format.Name + (it.On ? "" : ", off"), 14, false, broken ? Bad : Soft, false)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
                 Button b = Tap(() => { if (dragged) { dragged = false; return; } if (dir != Item.Dir) LeaveItem(() => Open(Item.Load(dir, true))); }, pic, text).Pad(6, 8).Gap(0, 0, 3); b.style.justifyContent = Justify.FlexStart; b.style.opacity = it.On ? 1 : .6f; b.userData = dir; b.style.marginLeft = Folds.Depth(under) * 10; rows.Add((b, under)); CanDrag(b, dir, it.Name);
                 list.Add(b);
@@ -723,16 +725,14 @@ namespace CustomItems.Maker
         }
         private void SelectCurrent() { if (!built) return; foreach (VisualElement e in list.Children()) e.Back(Item.Dir != null && (string)e.userData == Item.Dir ? White : None); }
 
-        private Texture2D Thumb(string path)
+        /// Shows a small picture, now or as soon as it is read, while `wanted`. Its texture goes to `keep`, to be destroyed with the list.
+        /// False when it is known that there is none; when that only turns out later, `none` is called.
+        private static bool Thumb(VisualElement at, string path, List<Texture2D> keep, Func<bool> wanted, Action none = null)
         {
-            if (path == null) return null;
-            try
-            {
-                var b = new BitmapImage(); b.BeginInit(); b.DecodePixelHeight = 100; b.StreamSource = new MemoryStream(File.ReadAllBytes(path)); b.EndInit();
-                Texture2D t = b.Texture; BitmapSource.Textures.Remove(t); thumbs.Add(t);
-                return t;
-            }
-            catch (Exception) { return null; }
+            void Show(BitmapSource i) { if (i == null) { none?.Invoke(); return; } Texture2D t = i.Copy(); keep.Add(t); at.Picture(t); }
+            if (!Thumbs.Get(path, out BitmapSource img, Dialogs.Post, i => { if (wanted()) Show(i); })) return true;
+            if (img != null) Show(img);
+            return img != null;
         }
 
         // ---- small things

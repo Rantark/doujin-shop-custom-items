@@ -38,7 +38,7 @@ namespace CustomItems.Maker
                 RegisterCallback<KeyDownEvent>(e => { if (e.ctrlKey && e.keyCode == KeyCode.S && Desk.Now != null && !Hshop.UI.HsConfirm.IsOpen && screen.panel == this) { Save(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
                 Fill(true);
             }
-            public override void Close() => RemoveFromHierarchy();
+            public override void Close() { RemoveFromHierarchy(); Uncover(); }
             public override void Back() => Leaving(Close);
 
             /// Before something else is shown. The game's question has only two answers, so changes are thrown away or the page stays.
@@ -123,17 +123,18 @@ namespace CustomItems.Maker
             }
 
             private void Go(Func<Item> item, string tells) => Leaving(() => { Close(); screen.LeaveItem(() => screen.Try("The item could not be opened. ", () => { Item it = item(); screen.Open(it); if (it.Dir == null) { screen.Touch(); screen.Say(tells, true); } })); });
-            private readonly Dictionary<string, Texture2D> covers = new Dictionary<string, Texture2D>();
+            private readonly List<Texture2D> covers = new List<Texture2D>();
+            private void Uncover() { foreach (Texture2D t in covers) UnityEngine.Object.Destroy(t); covers.Clear(); }
             private void Items(Saved s)
             {
-                string stem = s.Stem; List<Item> of = Desk.Of(s); Name("Volumes and products", 12);
+                Uncover(); string stem = s.Stem; List<Item> of = Desk.Of(s); Name("Volumes and products", 12);
                 if (of.Count > 0)
                 {
                     ScrollView v = Scroll(); v.style.flexGrow = 0; v.style.maxHeight = 196; VisualElement tiles = v.contentContainer; tiles.style.flexDirection = FlexDirection.Row; tiles.style.flexWrap = Wrap.Wrap;
                     foreach (Item x in of)
                     {
-                        string dir = x.Dir; if (!covers.TryGetValue(dir, out Texture2D img)) covers[dir] = img = screen.Thumb(Item.Find(dir, "cover"));
-                        VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; if (img != null) pic.Picture(img);
+                        string dir = x.Dir;
+                        VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 10); pic.style.flexShrink = 0; Thumb(pic, Item.Find(dir, "cover"), covers, () => pic.panel != null);
                         VisualElement words = Col().Put(Text(x.Name, 15, true, null, false), Text(x.Format.Name + (x.On ? "" : ", off"), 14, false, Soft, false)); words.style.width = 210; words.style.flexShrink = 0;
                         Button b = Tap(() => Go(() => Item.Load(dir, true), null), pic, words).Pad(6, 8).Gap(0, 6, 4).Hover(None, White); b.style.justifyContent = Justify.FlexStart; b.tooltip = "Open " + x.Name; tiles.Add(b);
                     }
