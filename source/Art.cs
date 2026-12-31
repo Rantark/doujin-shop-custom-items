@@ -72,6 +72,15 @@ namespace CustomItems
             return t;
         }
 
+        /// The upper part of a tall picture, in the shape that is asked for. A copy; the picture stays as it is.
+        public static Texture2D Upper(Texture2D t, float shape)
+        {
+            int w = t.width, h = Mathf.Min(t.height, Mathf.Max(1, Mathf.RoundToInt(w / shape)));
+            var r = new Texture2D(w, h, TextureFormat.RGB24, true);
+            r.SetPixels32(t.GetPixels32().Skip((t.height - h) * w).ToArray()); r.Apply(true);
+            return r;
+        }
+
         /// The longest side a picture needs, whatever it is for. Larger ones are made smaller when they are loaded; the files stay as they are.
         public const int Most = 2048, Cover = 1536, Tall = 2400;
 

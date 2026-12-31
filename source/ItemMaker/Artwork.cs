@@ -377,11 +377,12 @@ namespace ItemMaker
         /// The sides of an item, or a single picture.
         public ArtSession(Item it, string side)
         {
-            Item = it; Format f = it.Format;
+            Item = it; Format f = it.Format; if (f.Boxed && side == "spine") side = "box";
             double usual = f.W / f.H; bool free = f.Decor != null || f.Id == CustomItems.Shared.Charm.Id || f.Id == "dakimakura" || f.Id == "figure_loose" || f.Id == "prop";
             if (f.IsSet) usual = PictureUse.Cover(it).Aspect; if (f.Id == "dakimakura") usual = 1000 / 2400.0;
             Add("cover", f.IsSet ? "Picture" : f.Back ? "Cover" : "Picture", it.Cover ?? (it.UsesShape && it.Shape != null ? Preview.Portrait(it) : null), usual, free, p => it.Cover = p);
-            if (f.Spine) Add("spine", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p);
+            if (f.Boxed) { Add("box", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p); if (it.Spine == null && it.Usual != null) { Artwork a = Sides[1].Art; a.Base = it.Usual; a.Y = 0; } }
+            else if (f.Spine) Add("spine", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p);
             if (f.Back) Add("back", f.BackName, it.Back, f.BackShape > 0 ? f.BackShape : usual, false, p => it.Back = p);
             if (!free) Sides[0].Art.Tall = PictureUse.Cover(it).H;
             At = Math.Max(0, Sides.FindIndex(s => s.Id == side));
@@ -633,7 +634,11 @@ namespace ItemMaker
         public void Up() { grab = null; SnapX = SnapY = false; Rest(); }
 
         /// Gives every side that was changed its finished picture.
-        public void Finish() { foreach (ArtSide s in Sides.Where(s => s.Touched || New)) if (s.Give != null) s.Give(s.Art); else s.Set(!Page && s.Art.Base == null && s.Art.Layers.Count == 0 && s.Id != "spine" && s.Id != "back" ? null : s.Art.Render()); }
+        public void Finish()
+        {
+            Pic was = Item.Cover;
+            foreach (ArtSide s in Sides.Where(s => s.Touched || New)) { if (s.Id == "box" && was != null && s.Art.Base == was) s.Art.Base = Item.Cover ?? was; if (s.Give != null) s.Give(s.Art); else s.Set(!Page && s.Art.Base == null && s.Art.Layers.Count == 0 && s.Id != "spine" && s.Id != "back" ? null : s.Art.Render()); }
+        }
     }
 
     /// Where a picture lies when it is looked at closely: scale 1 fits the window.

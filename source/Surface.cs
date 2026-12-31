@@ -152,7 +152,7 @@ namespace CustomItems
         /// The Custom tab shows the custom ones and what the room wears now. The game's own page shows its own and those that were bought.
         private static void AfterFinishes(ref IReadOnlyList<InteriorFinishView> __result)
         {
-            __result = __result.Where(v => { bool mine = Store.Mine(v.Id), old = mine && Find(v.Id)?.withdrawn == true; return v.Applied || (mine ? v.Owned || Store.On && !old : !Store.On); })
+            __result = __result.Where(v => { bool mine = Store.Mine(v.Id), old = mine && Find(v.Id)?.withdrawn == true; return v.Applied || (mine ? v.Owned || Store.On && !old && Packs.Shows(v.Id) : !Store.On); })
                 .Select(v => { int day = v.Owned ? 0 : Live.Early(v.Id); if (day > 0) { v.Locked = true; v.LockedReason = Live.Reason(day); } return v; }).ToList();
         }
 

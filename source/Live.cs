@@ -47,6 +47,12 @@ namespace CustomItems
         internal static IEnumerable<(string id, string en, string ja)> Toys() => known.Values.Select(k => k.what).OfType<GachaSeries>().Select(g => (g.def.id, g.def.en, g.def.ja));
         private static int DayIn(string dir) { try { return Item.ReadJson(dir).I("from_day"); } catch (Exception) { return 0; } }
 
+        /// Another number whenever items came, went or changed.
+        internal static int Version { get; private set; }
+        /// Everything custom that can be bought, with the folder it comes from.
+        internal static IEnumerable<(string id, string dir)> Sold() => known.Values.SelectMany(k => Ids(k.what).Select(id => (id, k.dir)));
+        private static string[] Ids(object what) => what is Item i ? new[] { i.line.id } : what is Decoration d ? new[] { d.def.id } : what is GachaSeries g ? new[] { g.def.id } : what is Surface s ? new[] { s.finish.id } : new[] { TcgCatalogue.PackId(((CardSet)what).set), TcgCatalogue.BoxId(((CardSet)what).set) };
+
         /// The day it is sold from, when that is still to come; else 0.
         internal static int Early(string id) => id != null && days.TryGetValue(id, out int day) && Game?.state != null && Game.state.Day < day ? day : 0;
         internal static LocText Reason(int day) => LocText.Of("From day " + day, day + "日目から");
@@ -63,6 +69,7 @@ namespace CustomItems
         /// What is not out yet is not in the game's list of goods, so no customer asks for it. The Custom tab adds it as locked.
         private static void Days()
         {
+            Version++;
             days.Clear(); Waiting.Clear(); Buzz.Plans.Clear(); Buzz.Version++;
             foreach (Known k in known.Values.Where(k => k.events != null && k.events.Any))
             {

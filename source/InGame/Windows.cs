@@ -535,10 +535,10 @@ namespace ItemMaker
         public static SolidColorBrush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
         public static readonly Brush Panel = Brush("#F9E7EC");
 
-        public static ImageBrush Crop(BitmapSource img, double aspect)
+        public static ImageBrush Crop(BitmapSource img, double aspect, double y = .5)
         {
             double a = (double)img.PixelWidth / img.PixelHeight, w = a > aspect ? aspect / a : 1, h = a > aspect ? 1 : a / aspect;
-            return new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) / 2, w, h) };
+            return new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) * y, w, h) };
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource> filled = new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource>();

@@ -49,13 +49,22 @@ namespace CustomItems.Maker
             public override void Close() { if (closed || working) return; closed = true; Empty(); Gone(); RemoveFromHierarchy(); }
             protected virtual void Gone() { }
 
-            protected void Add(string picture, string name, string about, string note, bool bad, bool on, bool can)
+            private readonly List<(Button tick, Action<bool> show, Func<int, bool> inside)> folders = new List<(Button, Action<bool>, Func<int, bool>)>();
+            /// A line for a folder, which ticks everything in it. `inside` says which of the lines those are.
+            protected void Folder(string name, string about, int depth, Func<int, bool> inside)
+            {
+                Button tick = Check(name + "  (" + about + ")", v => { foreach (Line l in lines.Where((l, n) => l.Can && inside(n))) { l.On = v; l.Show(v); } Count(); }, out Action<bool> show); tick.style.alignSelf = Align.FlexStart;
+                folders.Add((tick, show, inside)); list.Add(tick.Gap(4, 0, 10, 22 * depth));
+            }
+            protected void ShowFolders() { foreach (var f in folders) { List<Line> of = lines.Where((l, n) => l.Can && f.inside(n)).ToList(); f.show(of.Count > 0 && of.All(l => l.On)); f.tick.SetEnabled(of.Count > 0); } }
+
+            protected VisualElement Add(string picture, string name, string about, string note, bool bad, bool on, bool can)
             {
                 var line = new Line { On = on && can, Can = can }; lines.Add(line);
                 Button tick = Check("", v => { line.On = v; Count(); }, out line.Show); line.Show(line.On); tick.SetEnabled(can); tick.style.alignSelf = Align.Center;
                 VisualElement pic = Col().Size(38, 50).Round(4).Back(Panel).Gap(0, 12, 0, 4); pic.style.flexShrink = 0; Texture2D t = screen.Thumb(picture); if (t != null) { screen.thumbs.Remove(t); textures.Add(t); pic.Picture(t); }
                 VisualElement text = Col().Put(Text(name, 17, true, null, false), about.Length > 0 ? Text(about, 15, false, Soft, false) : null, string.IsNullOrEmpty(note) ? null : Text(note, 15, false, bad ? Bad : Soft)); text.style.flexShrink = 1; text.style.flexGrow = 1; text.style.minWidth = 0;
-                VisualElement row = Row().Gap(0, 0, 10).Put(tick, pic, text); row.style.flexShrink = 0; list.Add(row);
+                VisualElement row = Row().Gap(0, 0, 10).Put(tick, pic, text); row.style.flexShrink = 0; list.Add(row); return row;
             }
         }
 
@@ -136,29 +145,37 @@ namespace CustomItems.Maker
 
         internal class ExportPanel : SharePanel
         {
-            private readonly List<Item> items; private bool editable;
-            public ExportPanel(MakerScreen screen) : base(screen, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
+            private readonly List<Item> items; private bool editable; private Box name, author, version; private bool named, signed, numbered;
+            public ExportPanel(MakerScreen screen) : base(screen, "Export items", "Packs items or whole folders into one zip file that you can upload or send. Others press Import and choose the file, or unzip it into the folder of their game.")
             {
-                items = ItemFolders.All().Select(d => Item.Load(d, false)).ToList();
-                foreach (Item i in items)
+                List<KeyValuePair<string, List<Item>>> groups = Folds.Of(ItemFolders.All().Select(d => Item.Load(d, false)).ToList()); items = groups.SelectMany(g => g.Value).ToList();
+                foreach (var g in groups)
                 {
-                    string under = ItemFolders.Under(i.Dir);
-                    Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, i.Dir == screen.Item.Dir, i.Problem == null);
+                  int depth = Folds.Depth(g.Key), inside = g.Key.Length == 0 ? 0 : items.Count(i => Folds.In(i, g.Key));
+                  if (inside > 0) Folder(Folds.Name(g.Key), inside == 1 ? "1 item" : inside + " items", depth - 1, n => Folds.In(items[n], g.Key));
+                  foreach (Item i in g.Value)
+                    Add(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name, i.Problem != null ? "Needs fixing first" : null, true, i.Dir == screen.Item.Dir, i.Problem == null).Gap(0, 0, 10, 22 * depth);
                 }
                 if (items.Count == 0) list.Add(Hint("There are no items yet. Make one first."));
+                name = new Box("", 100, v => { named = true; Count(); }); author = new Box("", 100, v => { signed = true; Count(); }); version = new Box("", 100, v => { numbered = true; Count(); });
+                VisualElement last = Field("Version", version); last.style.flexGrow = 0; last.style.flexBasis = 110; last.style.marginLeft = 16; VisualElement by = Field("Made by", author); by.style.marginLeft = 16;
+                VisualElement about = Row().Put(Field("Name of the pack", name), by, last).Gap(0, 0, 12); about.style.alignItems = Align.FlexStart; options.Add(about);
                 options.Add(Check("Include text that can still be edited, and uncropped pictures", v => editable = v, out _));
                 Count();
             }
+            private PackInfo Pack => new PackInfo { Name = PackInfo.Clean(name.Value), Author = PackInfo.Clean(author.Value), Version = PackInfo.Clean(version.Value) };
+            /// What nobody typed yet follows what is ticked.
+            private void Suggest() { PackInfo p = PackInfo.For(Picked); if (!named) name.Value = p.Name; if (!signed) author.Value = p.Author; if (!numbered) version.Value = p.Version; }
             private List<Item> Picked => items.Where((x, n) => lines[n].On).ToList();
-            protected override void Count() { int n = Picked.Count; go.Rename(n == 1 ? "Export 1 item" : "Export " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Any(l => l.Can)); Say(null, true); }
+            protected override void Count() { if (version == null) return; int n = Picked.Count; Suggest(); ShowFolders(); go.Rename(n == 1 ? "Export 1 item" : "Export " + n + " items"); go.SetEnabled(n > 0 && Pack.Name.Length > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.SetEnabled(lines.Any(l => l.Can)); Say(null, true); }
             protected override void Go()
             {
-                List<Item> some = Picked; Dialogs.Save("Save the pack", "Zip file|*.zip", Export.FileName(some), to => Write(some, to));
+                List<Item> some = Picked; PackInfo pack = Pack; Dialogs.Save("Save the pack", "Zip file|*.zip", Export.FileName(pack), to => Write(some, to, pack));
             }
-            private void Write(List<Item> some, string to)
+            private void Write(List<Item> some, string to, PackInfo pack)
             {
                 if (!to.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) to += ".zip";
-                Work("Packing\u2026", () => { try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); } catch (Exception e) { Say("The items could not be exported. " + e.Message, false); } });
+                Work("Packing\u2026", () => { try { Export.Write(some, to, editable, pack); pack.Keep(some); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); } catch (Exception e) { Say("The items could not be exported. " + e.Message, false); } });
             }
         }
 
@@ -226,7 +243,7 @@ namespace CustomItems.Maker
                 foreach (Import.Found f in found.Items) Add(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take, f.Can && !f.Same);
                 same.Show(found.Items.Any(f => f.Can && f.Have != null && !f.Same));
                 Count();
-                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
+                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false); else if (found.About != null) Say(found.About, true);
             });
             private int Ready() { if (found == null) return 0; for (int i = 0; i < lines.Count; i++) found.Items[i].Take = lines[i].On; return found.Items.Count(f => f.Take && f.Can && !(f.Have != null && known == Known.Skip)); }
             protected override void Count() { int n = Ready(); go.Rename(n == 1 ? "Add 1 item" : "Add " + n + " items"); go.SetEnabled(n > 0); all.Rename(lines.Any(l => l.Can && !l.On) ? "Select all" : "Select none"); all.visible = lines.Any(l => l.Can); Say(null, true); }

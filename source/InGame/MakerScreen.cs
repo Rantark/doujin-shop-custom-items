@@ -132,9 +132,9 @@ namespace CustomItems.Maker
             slots.Put(cover, back, spine);
             cover.Chosen = p => SetPicture(p, "cover", x => Item.Cover = x, -24); cover.Removed = () => { Item.Cover = null; Touch(); ShowPictures(); };
             back.Chosen = p => SetPicture(p, "back", x => Item.Back = x, 156); back.Removed = () => { Item.Back = null; Touch(); ShowPictures(); };
-            spine.Chosen = p => SetPicture(p, "spine", x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
+            spine.Chosen = p => SetPicture(p, "spine", x => Item.Spine = x, Item.Format.SideTurn); spine.Removed = () => { Item.Spine = null; Touch(); ShowPictures(); };
             cover.Make = () => MakeFor("cover"); spine.Make = () => MakeFor("spine"); back.Make = () => MakeFor("back");
-            cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), PicturesChanged); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
+            cover.Crop = () => CropPicture(new ArtSession(Item, "cover"), PicturesChanged); spine.Crop = () => CropPicture(new ArtSession(Item, "spine"), () => { PicturesChanged(); if (Item.Format.IsSet) { SetSide("Box"); ShowSeries(); } }); back.Crop = () => CropPicture(new ArtSession(Item, "back"), PicturesChanged);
             cover.Enlarge = () => Enlarge("cover"); spine.Enlarge = () => Enlarge("spine"); back.Enlarge = () => Enlarge("back");
             f.Add(PictureTools()); f.Add(coverError = Error()); f.Add(coverHint = Hint("").Gap(10));
 
@@ -340,7 +340,7 @@ namespace CustomItems.Maker
             foreach (Choice r in sides.Children())
             {
                 string n = (string)r.Tag, of = n == "Prize" || n == "Machine card" ? Sets.Gacha : n == "Card" || n == "Pack" || n == "Box" ? Sets.Cards : null;
-                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && (!f.Spine || f.CardShape > 0) || n == "In its pack" && f.Id != Charm.Id || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
+                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && !f.HasSpine || n == "In its pack" && f.Id != Charm.Id || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
             }
             NoSide();
             preview.Packed = false; preview.Side = First;
@@ -436,7 +436,7 @@ namespace CustomItems.Maker
         private void SetPicture(string path, string side, Action<Pic> set, double angle) => Try("", () => { Pic p = PictureUse.Fit(Item, side, Pic.Load(path)); SetPicture(p, set, angle); if (PictureUse.Told(new[] { p }) is string t) Say(t, true); });
         private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
-            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
+            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Boxed && p == Item.Spine ? "Box" : Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
             if (Item.Format.Id == Charm.Id)
                 try { var c = p.Charm; }
                 catch (Exception ex) { throw new Exception("That picture cannot be used: " + ex.Message + "."); }
@@ -449,15 +449,20 @@ namespace CustomItems.Maker
         private void ShowPictures()
         {
             Format f = Item.Format;
-            cover.CanCrop = Item.Cover != null && new ArtSession(Item, "cover").CanCrop; back.CanCrop = Item.Back?.Edit == null || Item.Back.Edit.Base != null; spine.CanCrop = Item.Spine?.Edit == null || Item.Spine.Edit.Base != null;
+            cover.CanCrop = Item.Cover != null && new ArtSession(Item, "cover").CanCrop; back.CanCrop = Item.Back?.Edit == null || Item.Back.Edit.Base != null; spine.CanCrop = (Item.Spine ?? Item.Usual) != null && (Item.Spine?.Edit == null || Item.Spine.Edit.Base != null);
             cutPicture.Show(Item.Cover != null && PictureUse.Cover(Item).Cut);
             if (f.IsSet)
             {
                 bool cards = f.Id == Sets.Cards;
                 picturesTitle.text = cards ? "Pack and box" : "Machine card";
                 cover.Rename(cards ? "Pack picture" : "Banner picture", cards ? "Taken from your rarest card. Click to choose another picture" : "Made from your prizes. Click to choose a wide picture instead");
-                if (cards) cover.Show(Item.Cover, 236 * 832 / 1324f, 236); else cover.Show(Item.Cover, 440, 440 * 352 / 1024f);
-                coverHint.text = cards ? "Printed on the booster pack and the booster box, with your title over it. Best size: 832 x 1324." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
+                if (cards)
+                {
+                    cover.Show(Item.Cover, 236 * 832 / 1324f, 236); spine.Rename("Box", "Made from the pack picture");
+                    double wide = Item.Spine != null && Item.Spine.Image.PixelWidth >= Item.Spine.Image.PixelHeight * 1.2 ? 1580 / 960.0 : f.SideShape; spine.Show(Item.Spine, (float)(165 * wide), 165, Item.Usual);
+                }
+                else cover.Show(Item.Cover, 440, 440 * 352 / 1024f);
+                coverHint.text = cards ? "The pack picture is printed on the booster pack, with your title over it. Best size: 832 x 1324. The box shows its upper part. Press Crop under Box to choose another part, or give it a picture of its own: 790 x 960 beside the title, or 1580 x 960 for all of the front." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
                 Fail(coverError, null);
                 SetSide(preview.Side ?? First); ShowSeries(); ShowSize();
                 return;
@@ -482,20 +487,20 @@ namespace CustomItems.Maker
                 preview.Show(Item); Redraw(); ShowSize();
                 return;
             }
-            cover.Show(Item.Cover, (float)w, (float)h); spine.Rename(f.SideName, f.CardShape > 0 ? "Made from the title" : ""); back.Rename(f.BackName, f.BackShape > 0 ? "Like the front" : "Made from the cover");
+            cover.Show(Item.Cover, (float)w, (float)h); spine.Rename(f.SideName, f.CardShape > 0 ? "Made from the title" : f.Boxed ? "Made from the cover" : ""); back.Rename(f.BackName, f.BackShape > 0 ? "Like the front" : "Made from the cover");
             double cw = 200; if (f.BackShape > 0) { h *= cw / w; w = cw; cover.Show(Item.Cover, (float)w, (float)h); } if (f.BackShape > 0) back.Show(Item.Back, (float)cw, (float)(cw / f.BackShape)); else back.Show(Item.Back, (float)(bh * f.W / f.H), (float)bh);
-            if (f.CardShape > 0) spine.Show(Item.Spine, (float)cw, (float)(cw / f.CardShape)); else spine.Show(Item.Spine, (float)(Item.Spine != null ? bh * f.D / f.H : Math.Max(28, bh * f.D / f.H)), (float)bh);
+            if (f.Boxed) { cover.Show(Item.Cover, (float)(h * PictureUse.Cover(Item).Aspect), (float)h); spine.Show(Item.Spine, (float)(bh * f.SideShape), (float)bh, Item.Cover); } else if (f.CardShape > 0) spine.Show(Item.Spine, (float)cw, (float)(cw / f.CardShape)); else spine.Show(Item.Spine, (float)(Item.Spine != null ? bh * f.D / f.H : Math.Max(28, bh * f.D / f.H)), (float)bh);
             if (shape && Item.PictureReady) Fail(coverError, null);
             string hint = shape ? "The cover is what the order site and menus show." : "Best size: " + f.CoverHint + " or the same shape. PNG or JPG.";
             if (Item.Cover != null)
             {
                 double a = (double)Item.Cover.Image.PixelWidth / Item.Cover.Image.PixelHeight / (f.W / f.H);
-                if (f.Id == "dakimakura") hint = "The box shows the middle of your picture. The full pillow, " + f.CoverHint + ", is used on display stands.";
+                if (f.Id == "dakimakura") hint = "The full pillow, " + f.CoverHint + ", is used on display stands. " + (Item.Spine == null ? "The box shows its upper part. Press Crop under Box to choose another part, or give it a picture of its own." : "The box has a picture of its own.");
                 else if (a > 1.12) hint = "Your cover is wider than a " + f.Word + ", so its sides are cut off as shown. Best size: " + f.CoverHint + ".";
                 else if (a < .88) hint = "Your cover is taller than a " + f.Word + ", so its top and bottom are cut off as shown. Best size: " + f.CoverHint + ".";
                 Fail(coverError, null);
             }
-            if (f.CardShape > 0) hint += " The cover is printed on the product itself. The card at the top of the bag has its own picture."; else if (f.Spine && Item.Spine == null) hint += " An empty spine is filled from the cover.";
+            if (f.CardShape > 0) hint += " The cover is printed on the product itself. The card at the top of the bag has its own picture."; else if (f.HasSpine && Item.Spine == null) hint += " An empty spine is filled from the cover.";
             coverHint.text = hint;
             preview.Show(Item); Redraw(); ShowSize();
         }
@@ -758,10 +763,11 @@ namespace CustomItems.Maker
             private bool full;
             private void Rim(Color c) => button.Border(full ? 0 : 1.5f, c);
             public string Name => what; public void Rename(string text, string emptyText) { what = label.text = text; empty.text = emptyText; }
-            public void Show(Pic pic, float w, float h)
+            /// `usual` is what the game shows while there is no picture: its upper part.
+            public void Show(Pic pic, float w, float h, Pic usual = null)
             {
-                full = pic != null; button.Size(w, h).Back(full ? None : White); Rim(Edge);
-                button.Picture(pic?.Image.Texture); empty.Show(!full); large.visible = remove.visible = full; crop.Show(full && CanCrop);
+                bool own = pic != null; full = own || usual != null; button.Size(w, h).Back(full ? None : White); Rim(Edge);
+                button.Picture((pic ?? usual)?.Image.Texture); if (!own && full) button.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Top); empty.Show(!full); large.visible = remove.visible = own; crop.Show(full && CanCrop);
             }
         }
     }

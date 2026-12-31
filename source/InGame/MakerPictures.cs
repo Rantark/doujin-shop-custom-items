@@ -37,7 +37,7 @@ namespace CustomItems.Maker
             Draw(uses, null, false, (f, at) => Try("", () =>
             {
                 PictureUse u = uses[at]; Pic whole = Pic.Load(f[0]), p = u.Crop(whole);
-                void Set(Pic q) { if (u.Side == "spine") SetPicture(q, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); else if (u.Side == "back") SetPicture(q, x => Item.Back = x, 156); else SetPicture(q, x => Item.Cover = x, -24); }
+                void Set(Pic q) { if (u.Side == "spine") SetPicture(q, x => Item.Spine = x, Item.Format.SideTurn); else if (u.Side == "back") SetPicture(q, x => Item.Back = x, 156); else SetPicture(q, x => Item.Cover = x, -24); }
                 Set(p);
                 if (u.Narrower(whole)) Lay(new CropPanel(p.Edit, a => Try("", () => Set(a.Render()))));
             }), Math.Max(0, uses.FindIndex(u => u.Side == side)));

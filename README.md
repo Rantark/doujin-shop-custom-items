@@ -250,18 +250,21 @@ The songs are in the `Music` folder of the mod. They stay on your PC and are nev
 
 ## Share items, and add items from others
 
-**Export**, in both editors, packs one or more items into a zip file that you can upload or send. Tick what should go in and choose where to save it.
+**Export**, in both editors, packs items or whole folders into a zip file that you can upload or send. Tick a folder to take everything in it, give the pack a name, your name and a version, and choose where to save it.
+Every pack has a folder of its own with a small `pack.json` that holds those three. The zip is laid out like the game's folder (`BepInEx/plugins/CustomItems/Items/<pack>/`), so others can import it or unzip it right into the game.
 Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
 
 **Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are under **Custom** at once.
 
-- Several items stay together in a folder with the name of the pack.
+- A pack stays together in its own folder. When you already have that pack, new items go into the same folder. Items without a pack are kept in a folder with the name of the zip.
 - If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
 - **Items made with another program** are read as well as possible: a JSON file per item, or one with a list of items, that gives a title and names a picture. If something is missing, such as the type or the rating, the list says what was assumed. Check those items after adding them.
 - Folders with only pictures are found too. They become manga, and are only added when you tick them.
 - Capsule toys and card sets can only be imported when they were made for this mod.
 - Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
-- Without the editor: unzip a pack made with Export into the `Items` folder.
+- Without the editor: unzip a pack made with Export into the game's folder, where `DoujinShopSimulator.exe` is. Packs made before version 1.13 go into the `Items` folder.
+
+With folders or packs in `Items`, the **Custom** tab in the game has a **Pack** button: choose one pack, or everything by one maker.
 
 ## Folders and IDs
 
@@ -281,7 +284,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `item.json` | yes | The item's details, see below |
 | `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
 | `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
-| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a clear file or mouse pad see "Clear files and mouse pads" |
+| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a dakimakura and a card set `spine.png` is the picture on the box. For a clear file or mouse pad see "Clear files and mouse pads" |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
 | `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
 | `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
@@ -323,7 +326,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `dvd` | 1000 x 1407 |
 | `game` | 1050 x 1500 |
 | `tapestry` | 1030 x 1456 |
-| `dakimakura` | 1000 x 2400, keep the subject central |
+| `dakimakura` | 1000 x 2400. The box shows its upper part, or `spine.png` (1000 x 1400) when there is one |
 | `figure` (boxed) | 1000 x 1455 |
 | `figure_loose` | 900 x 1500 |
 

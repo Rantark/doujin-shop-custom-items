@@ -211,13 +211,13 @@ namespace ItemMaker
         public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
         public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.BackOf };
         /// No model can draw anything as narrow as a spine, so a wider picture is drawn and a part of it is used.
-        public static PictureUse Spine(Item it) => it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
+        public static PictureUse Spine(Item it) => it.Format.Boxed ? new PictureUse { Key = it.Format.Id + "-box", Loose = it.Format.IsSet, Narrow = it.Format.SideShape, Name = it.Format.Word + " box", Aspect = it.Format.SideShape } : it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
         /// All sides of an item that can have a picture.
         public static List<PictureUse> Sides(Item it)
         {
             var all = new List<PictureUse> { Cover(it) }; all[0].Side = "cover";
-            if (it.Format.IsSet) return all;
-            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (it.Format.CardShape > 0) s.Named = it.Format.SideName; all.Add(s); }
+            if (it.Format.IsSet && !it.Format.Boxed) return all;
+            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (!it.Format.HasSpine) s.Named = it.Format.SideName; all.Add(s); }
             if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; if (it.Format.BackShape > 0) b.Named = it.Format.BackName; all.Add(b); }
             return all;
         }

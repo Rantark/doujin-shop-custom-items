@@ -23,8 +23,11 @@ namespace ItemMaker
         public string Pages;          // the name of its pages, null = it has none
         public DecorKind Decor;       // set for decorations
         /// Goods in a clear bag with a printed card on top, which has a picture of its own. It is kept as the item's spine.
-        public double CardShape; public double SideShape => CardShape > 0 ? CardShape : D / H; public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
-        public string SideName => CardShape > 0 ? "Card on top" : "Spine"; public string BackName => BackShape > 0 ? "Card, back side" : "Back";
+        public double CardShape; public double SideShape => CardShape > 0 ? CardShape : Boxed ? (BoxShape > 0 ? BoxShape : W / H) : D / H; public double BoxShape;
+        /// It is sold in a box whose front has a picture of its own, a part of the cover when there is none. That one is kept as the spine, too.
+        public bool Boxed; public bool HasSpine => Spine && CardShape <= 0 && !Boxed; public double SideTurn => Boxed ? -24 : SpineOnRight ? -68 : 68;
+        public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
+        public string SideName => CardShape > 0 ? "Card on top" : Boxed ? "Box" : "Spine"; public string BackName => BackShape > 0 ? "Card, back side" : "Back";
         private static Format file, pad;
         /// Some goods have another shape than the others.
         public Format For(string model)
@@ -55,7 +58,7 @@ namespace ItemMaker
                 Icon = "M14,2 A3,3 0 1 1 13.99,2 Z M14,8 V13.5 M7,11.5 L11,13.5 H17 L21,11.5 V19 A7,6 0 0 1 7,19 Z M11.3,18.4 V18.5 M16.7,18.4 V18.5 M13,21.4 H15" },
             new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, CoverHint = "1030 x 1456",
                 Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
-            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, CoverHint = "1000 x 2400",
+            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Spine = true, Boxed = true, CoverHint = "1000 x 2400",
                 Icon = "M10,3 C12,4 16,4 18,3 C19.5,3 20,4 20,5 C19,11 19,17 20,23 C20,24.5 19.5,25 18,25 C16,24 12,24 10,25 C8.5,25 8,24.5 8,23 C9,17 9,11 8,5 C8,4 8.5,3 10,3 Z" },
             new Format { Id = "figure", Name = "Boxed figure", W = .22, H = .32, D = .18, PriceFactor = 9, Back = true, Spine = true, CoverHint = "1000 x 1455",
                 Icon = "M5,8 L14,4 L23,8 V21 L14,25 L5,21 Z M5,8 L14,12 L23,8 M14,12 V25" },
@@ -70,7 +73,7 @@ namespace ItemMaker
             Deco("floor", "Floor", "M9,8 H19 L25,22 H3 Z M14,8 V22 M7.2,12.2 H20.8 M5.2,17 H22.8"),
             Deco("wallpaper", "Wallpaper", "M5,4 H23 V24 H5 Z M11,4 V24 M17,4 V24 M8,9 V9.1 M8,17 V17.1 M14,13 V13.1 M14,20 V20.1 M20,9 V9.1 M20,17 V17.1"),
             new Format { Id = Sets.Gacha, Name = "Capsule toys", W = .236, H = .177, PriceFactor = 1, Icon = "M14,3 A7,7 0 1 1 13.99,3 Z M7,10 H21 M8,16 L6,25 H22 L20,16 M12,21 H16" },
-            new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
+            new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Spine = true, Boxed = true, BoxShape = 790 / 960.0, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
         };
 
         private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = DecorKind.Get(id).Surface != null ? 1 : .707, H = 1, Decor = DecorKind.Get(id) };
@@ -449,6 +452,7 @@ namespace ItemMaker
             Fill(folder, new string[0]);
             foreach (string f in inside) { string to = (up.Length > 0 ? up + "/" : "") + Path.GetFileName(Full(f)); Move(Full(f), Full(to)); Folds.Renamed(f, to); }
             Folds.Renamed(folder, null);
+            if (Directory.GetFileSystemEntries(dir).All(f => Path.GetFileName(f).Equals(PackInfo.FileName, StringComparison.OrdinalIgnoreCase))) File.Delete(Path.Combine(dir, PackInfo.FileName));   // it only told about this folder
             if (Directory.GetFileSystemEntries(dir).Length > 0) return false;
             Directory.Delete(dir); return true;
         }
@@ -538,7 +542,24 @@ namespace ItemMaker
         public SaleEvents Events = new SaleEvents();
         public bool Limited;
         public Dictionary<string, double> Appeal = new Dictionary<string, double>();
-        public Pic Cover, Back, Spine;
+        public Pic Back;
+        private Pic cover, spine, box;
+        /// What a box shows a part of while it has no picture of its own: the cover, or the rarest card of a set.
+        public Pic Usual => Cover ?? (Format.Id == Sets.Cards ? Entries.Where(e => e.Art != null).OrderByDescending(e => e.Power).Select(e => e.Art).FirstOrDefault() : null);
+        /// The box of a pillow is kept apart: a spine is no picture for it when the type is changed.
+        public Pic Spine { get => Format.Boxed ? box : spine; set { if (Format.Boxed) box = value; else spine = value; } }
+        /// A box that shows a part of the cover goes along when the cover changes.
+        public Pic Cover
+        {
+            get => cover;
+            set
+            {
+                Pic was = cover; cover = value; Artwork a = box?.Edit;
+                if (was == null || was == value || a?.Base == null || a.Base != was && !a.Base.Bytes.SequenceEqual(was.Bytes)) return;
+                if (value == null) { box = null; return; }
+                a = a.Copy(); a.Base = value; a.Twin = null; box = a.Render();
+            }
+        }
         public Shape3D Shape;
         public bool OwnShape;                 // loose figures: use Shape and not one of the game's models
         public double? Height, Look;          // metres; what a decoration adds to the shop's look
@@ -616,6 +637,7 @@ namespace ItemMaker
                 }
                 it.Back = TryLoad(it, Find(dir, "back"));
                 it.Spine = TryLoad(it, Find(dir, "spine"));
+                if (it.box != null && it.box.Image.PixelWidth < it.box.Image.PixelHeight * .3) it.box = null;   // the spine of a book it was before
                 string pages = Path.Combine(dir, "pages");
                 if (Directory.Exists(pages))
                     foreach (string f in Sorted(Directory.GetFiles(pages).Where(Readable)))
@@ -813,6 +835,7 @@ namespace ItemMaker
                     foreach (string n in new[] { "header", "pack", "box" })
                         if (Find(PrintsFrom, n) is string own && Find(Dir, n) == null) File.Copy(own, Path.Combine(Dir, Path.GetFileName(own)));
                 PrintsFrom = null;
+                if (cards && Spine != null) Put("box", Shot(Prints.Box(this)));   // a picture chosen for the box wins over the old one
                 return;
             }
             if (cards) { Put("pack", Shot(Prints.Pack(this))); Put("box", Shot(Prints.Box(this))); }

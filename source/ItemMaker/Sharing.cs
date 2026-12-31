@@ -44,6 +44,21 @@ namespace ItemMaker
         protected abstract void Count();
         protected void Say(string s, bool good) { status.Text = s ?? ""; status.Foreground = (Brush)res[good ? "Good" : "Bad"]; status.Visibility = string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible; }
 
+        private readonly List<KeyValuePair<CheckBox, Func<int, bool>>> folders = new List<KeyValuePair<CheckBox, Func<int, bool>>>();
+        /// A line for a folder, which ticks everything in it. `inside` says which of the rows those are.
+        protected void Folder(string name, string about, int depth, Func<int, bool> inside)
+        {
+            var text = new StackPanel { Orientation = Orientation.Horizontal }; text.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, Foreground = Ui.Berry }); text.Children.Add(new TextBlock { Text = about, FontSize = 13, Foreground = Ui.Soft, Margin = new Thickness(8, 1, 0, 0) });
+            var box = new CheckBox { Content = text, Margin = new Thickness(18 * depth, 4, 0, 10) }; AutomationProperties.SetName(box, "All of the folder " + name);
+            box.Click += (s, e) => { List<CheckBox> of = boxes.Where((b, n) => b.IsEnabled && inside(n)).ToList(); bool on = of.Any(b => b.IsChecked != true); foreach (CheckBox b in of) b.IsChecked = on; Count(); };
+            folders.Add(new KeyValuePair<CheckBox, Func<int, bool>>(box, inside)); list.Children.Add(box);
+        }
+        /// Ticked when all of a folder is, half when a part of it is.
+        protected void ShowFolders()
+        {
+            foreach (var f in folders) { List<CheckBox> of = boxes.Where((b, n) => b.IsEnabled && f.Value(n)).ToList(); int on = of.Count(b => b.IsChecked == true); f.Key.IsEnabled = of.Count > 0; f.Key.IsChecked = on == 0 ? false : on == of.Count ? true : (bool?)null; }
+        }
+
         protected CheckBox Row(string picture, string name, string about, string note, bool bad, bool on, bool can)
         {
             var row = new DockPanel { Opacity = can ? 1 : .7 };
@@ -90,28 +105,41 @@ namespace ItemMaker
 
     internal class ExportWindow : ShareWindow
     {
-        private readonly List<Item> items; private bool editable;
+        private readonly List<Item> items; private bool editable; private readonly TextBox name, author, version; private bool named, signed, numbered, filling;
         internal Func<string, string> Where;      // tests replace it
 
-        public ExportWindow(Window owner, ResourceDictionary res, List<Item> items, string now) : base(owner, res, "Export items", "Packs items into one zip file that you can upload or send. Others press Import and choose the file.")
+        public ExportWindow(Window owner, ResourceDictionary res, List<Item> items, string now) : base(owner, res, "Export items", "Packs items or whole folders into one zip file that you can upload or send. Others press Import and choose the file, or unzip it into the folder of their game.")
         {
-            this.items = items;
+            List<KeyValuePair<string, List<Item>>> groups = Folds.Of(items); this.items = items = groups.SelectMany(g => g.Value).ToList();
             Where = name => { var d = new Microsoft.Win32.SaveFileDialog { Title = "Save the pack", Filter = "Zip file|*.zip", FileName = name, AddExtension = true, DefaultExt = ".zip" }; return d.ShowDialog(this) == true ? d.FileName : null; };
-            foreach (Item i in items)
+            foreach (var g in groups)
             {
-                string under = ItemFolders.Under(i.Dir);
-                Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name + (under.Length > 0 ? ", in " + under : ""), i.Problem != null ? "Needs fixing first" : null, true, i.Dir == now, i.Problem == null);
+              int depth = Folds.Depth(g.Key), inside = g.Key.Length == 0 ? 0 : items.Count(i => Folds.In(i, g.Key));
+              if (inside > 0) { List<Item> sorted = items; Folder(Folds.Name(g.Key), inside == 1 ? "1 item" : inside + " items", depth - 1, n => Folds.In(sorted[n], g.Key)); }
+              foreach (Item i in g.Value)
+                Row(Item.Find(i.Dir, "cover") ?? Item.Find(i.Dir, "pack") ?? Item.Find(i.Dir, "header"), i.Name, i.Problem != null ? "" : i.Format.Name, i.Problem != null ? "Needs fixing first" : null, true, i.Dir == now, i.Problem == null).Margin = new Thickness(18 * depth, 0, 0, 10);
             }
             if (items.Count == 0) list.Children.Add(new TextBlock { Text = "There are no items yet. Make one first.", Style = (Style)res["Hint"] });
             var edit = new CheckBox { Content = "Include text that can still be edited, and uncropped pictures", Margin = new Thickness(0, 0, 0, 14) }; edit.Click += (s, e) => editable = edit.IsChecked == true; options.Children.Add(edit);
+            var about = new Grid { Margin = new Thickness(0, 0, 0, 14) };
+            TextBox Field(string label, int col, double wide, Action typed)
+            {
+                about.ColumnDefinitions.Add(new ColumnDefinition { Width = wide > 0 ? new GridLength(wide) : new GridLength(1, GridUnitType.Star) });
+                var p = new StackPanel { Margin = new Thickness(col > 0 ? 12 : 0, 0, 0, 0) }; p.Children.Add(new TextBlock { Text = label, Style = (Style)res["Label"] }); var t = new TextBox { MaxLength = 100 }; AutomationProperties.SetName(t, label); p.Children.Add(t);
+                t.TextChanged += (s, e) => { if (filling) return; typed(); Count(); }; Grid.SetColumn(p, col); about.Children.Add(p); return t;
+            }
+            name = Field("Name of the pack", 0, 0, () => named = true); author = Field("Made by", 1, 0, () => signed = true); version = Field("Version", 2, 92, () => numbered = true); options.Children.Insert(0, about);
             Count();
         }
+        private PackInfo Pack => new PackInfo { Name = PackInfo.Clean(name.Text), Author = PackInfo.Clean(author.Text), Version = PackInfo.Clean(version.Text) };
+        /// What nobody typed yet follows what is ticked.
+        private void Suggest() { PackInfo p = PackInfo.For(Picked); filling = true; if (!named) name.Text = p.Name; if (!signed) author.Text = p.Author; if (!numbered) version.Text = p.Version; filling = false; }
         private List<Item> Picked => items.Where((x, n) => boxes[n].IsChecked == true).ToList();
-        protected override void Count() { int n = Picked.Count; go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
+        protected override void Count() { if (version == null) return; int n = Picked.Count; Suggest(); ShowFolders(); go.Content = n == 1 ? "Export 1 item" : "Export " + n + " items"; go.IsEnabled = n > 0 && Pack.Name.Length > 0; all.Content = boxes.Any(b => b.IsEnabled && b.IsChecked != true) ? "Select all" : "Select none"; all.IsEnabled = boxes.Any(b => b.IsEnabled); Say(null, true); }
         protected override void Go()
         {
-            List<Item> some = Picked; string to = Where(Export.FileName(some)); if (to == null) return;
-            try { Export.Write(some, to, editable); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
+            List<Item> some = Picked; PackInfo pack = Pack; string to = Where(Export.FileName(pack)); if (to == null) return;
+            try { Export.Write(some, to, editable, pack); pack.Keep(some); Say("Saved as " + Path.GetFileName(to) + " (" + Math.Max(.1, new FileInfo(to).Length / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB).", true); }
             catch (Exception e) { Say("The items could not be exported. " + e.Message, false); }
         }
     }
@@ -146,7 +174,7 @@ namespace ItemMaker
                 foreach (Import.Found f in found.Items) Row(f.Picture, f.Title, f.Type + (f.Under.Length > 0 ? (f.Type.Length > 0 ? ", in " : "In ") + f.Under : ""), f.Problem ?? (f.Same ? "You already have this one." : f.Have != null ? "You have another version of it. " + f.Note : f.Note), !f.Can, f.Take && f.Can, f.Can && !f.Same);
                 same.Visibility = found.Items.Any(f => f.Can && f.Have != null && !f.Same) ? Visibility.Visible : Visibility.Collapsed;
                 Count();
-                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false);
+                if (found.Items.Count == 0) Say("There are no items in \u201C" + found.Name + "\u201D.", false); else if (found.Cut) Say("This folder is very large, so only a part of it was searched. Choose a folder closer to the items.", false); else if (found.About != null) Say(found.About, true);
             }
             catch (Exception e) { Say(e.Message, false); }
             finally { System.Windows.Input.Mouse.OverrideCursor = null; }

@@ -103,9 +103,9 @@ namespace ItemMaker
             return w;
         }
 
-        private static void Picture(DrawingContext d, BitmapSource img, Rect r, double round = 0)
+        private static void Picture(DrawingContext d, BitmapSource img, Rect r, double round = 0, double y = .5)
         {
-            d.DrawRoundedRectangle(Ui.Crop(img, r.Width / r.Height), null, r, round, round);
+            d.DrawRoundedRectangle(Ui.Crop(img, r.Width / r.Height, y), null, r, round, round);
         }
 
         /// All of the picture inside the rectangle.
@@ -238,6 +238,8 @@ namespace ItemMaker
         }
 
         private static BitmapSource Star(Item it) => (it.Cover ?? it.Entries.Where(e => e.Art != null).OrderByDescending(e => e.Power).Select(e => e.Art).FirstOrDefault())?.Image;
+        /// The game's booster shows a little less than the whole print: its top and bottom are the seals.
+        internal const double PackShape = 810 / 1140.0;
 
         private static void Pill(DrawingContext d, string s, double x, double y, double size, Color c, double align)
         {
@@ -268,18 +270,19 @@ namespace ItemMaker
         public static BitmapSource Box(Item it)
         {
             Color main = Tone(it);
-            BitmapSource art = Star(it);
+            // without a picture of its own the upper part of the other one: its middle would leave the head out
+            BitmapSource art = it.Spine?.Image ?? Star(it); double y = it.Spine != null ? .5 : 0;
             return Render(1580, 960, 1, 1, d =>
             {
                 d.DrawRectangle(new SolidColorBrush(Mix(main, Colors.Black, .6)), null, new Rect(0, 0, 1580, 960));
                 if (art != null)
                 {
                     // An upright picture keeps its shape on the right, over a large faint copy of itself.
-                    Picture(d, art, new Rect(0, 0, 1580, 960));
+                    Picture(d, art, new Rect(0, 0, 1580, 960), 0, y);
                     if (art.PixelWidth < art.PixelHeight * 1.2)
                     {
                         d.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 12, 12, 26)), null, new Rect(0, 0, 1580, 960));
-                        Picture(d, art, new Rect(790, 0, 790, 960));
+                        Picture(d, art, new Rect(790, 0, 790, 960), 0, y);
                     }
                 }
                 d.DrawRectangle(Fade(235, 0, 0), null, new Rect(0, 0, 1180, 960));
