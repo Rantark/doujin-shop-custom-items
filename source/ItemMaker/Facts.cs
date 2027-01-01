@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace ItemMaker
@@ -49,8 +50,13 @@ namespace ItemMaker
             {
                 string all = string.Join(", ", Enumerable.Range(0, 6).Select(i => Tuple.Create(i, it.Entries.Count(x => x.Power == i))).Where(x => x.Item2 > 0).Select(x => x.Item2 + " " + Sets.RarityNames[x.Item1].ToLower()));
                 int pack = Rules.Round10(retail * (1 + .3 * Math.Max(0, it.Heat - 1)));
-                return new[,] { { "Type", "Card set for YOIBANA" }, { "Rating", Rules.Ratings[Math.Max(1, it.Heat)] }, { "Cards", it.Entries.Count + (all.Length > 0 ? ": " + all : "") }, { "A pack", "\u00A5" + pack.ToString("N0") + ", 5 cards" }, { "A box", "\u00A5" + Rules.Round10(pack * 20 * .95).ToString("N0") + ", 20 packs" },
-                    { "Sold in", "Custom tab, as pack and box" }, { "You need", area ?? free } };
+                var cardRows = new List<string[]> { new[] { "Type", "Card set for YOIBANA" }, new[] { "Rating", Rules.Ratings[Math.Max(1, it.Heat)] }, new[] { "Cards", it.Entries.Count + (all.Length > 0 ? ": " + all : "") }, new[] { "A pack", "\u00A5" + pack.ToString("N0") + ", 5 cards" } };
+                cardRows.Add(new[] { "A box", "\u00A5" + Rules.Round10(pack * 20 * .95).ToString("N0") + ", 20 packs" });
+                cardRows.Add(new[] { "Sold in", "Custom tab, as pack and box" });
+                cardRows.Add(new[] { "You need", area ?? free });
+                var cardTable = new string[cardRows.Count, 2];
+                for (int i = 0; i < cardRows.Count; i++) { cardTable[i, 0] = cardRows[i][0]; cardTable[i, 1] = cardRows[i][1]; }
+                return cardTable;
             }
             return new[,] { { "Type", f.Name }, { "Rating", Rules.Ratings[it.Heat] }, { "List price", "\u00A5" + retail.ToString("N0") }, { "You pay", "\u00A5" + cost.ToString("N0") }, { "Sold in", "Custom tab, Goods and cards" }, { "You need", place ?? free } };
         }

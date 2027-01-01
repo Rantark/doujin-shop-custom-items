@@ -203,20 +203,25 @@ namespace ItemMaker
             if (f.Id == Sets.Gacha) return new PictureUse { Key = "gacha-banner", W = 1024, H = 352, Name = "banner", Aspect = 1024 / 352.0 };
             if (f.Id == Sets.Cards) return new PictureUse { Key = "cards-pack", W = 832, H = 1324, Name = "pack picture", Aspect = 832 / 1324.0 };
             if (f.Id == CustomItems.Shared.Charm.Id) return new PictureUse { Key = "keychain", Name = "keychain", Aspect = .8, Cut = true, Extra = Whole };
+            if (f.Id == "acrylic_stand") return new PictureUse { Key = "acrylic_stand", Name = "acrylic stand", Aspect = .6, Cut = true, Extra = Whole };
             if (f.Id == "cutout") return new PictureUse { Key = "cutout", Name = "cutout", Aspect = .5, Cut = true, Extra = Whole + ", standing" };
             if (f.Id == "floor_sticker") return new PictureUse { Key = "floor_sticker", Name = "floor sticker", Aspect = 1, Cut = true, Extra = Whole };
             if (f.IsSurface) return new PictureUse { Key = f.Id, Name = f.Decor.Surface == "floor" ? "floor texture" : "wallpaper", Aspect = 1, Extra = f.Decor.Surface == "floor" ? "no humans, seamless texture, floor tiles, flat, from above, repeating pattern" : "no humans, seamless wallpaper pattern, flat, repeating pattern" };
             return new PictureUse { Key = f.Id + "-cover", Loose = f.Decor != null || f.Id == "figure_loose" || f.Id == "goods" && f.BackShape <= 0, W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
         }
         public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
-        public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.BackOf };
+        public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.Id == Sets.Cards ? 756 / 1056.0 : it.Format.BackOf };
         /// No model can draw anything as narrow as a spine, so a wider picture is drawn and a part of it is used.
         public static PictureUse Spine(Item it) => it.Format.Boxed ? new PictureUse { Key = it.Format.Id + "-box", Loose = it.Format.IsSet, Narrow = it.Format.SideShape, Name = it.Format.Word + " box", Aspect = it.Format.SideShape } : it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
         /// All sides of an item that can have a picture.
         public static List<PictureUse> Sides(Item it)
         {
             var all = new List<PictureUse> { Cover(it) }; all[0].Side = "cover";
-            if (it.Format.IsSet && !it.Format.Boxed) return all;
+            if (it.Format.IsSet)
+            {
+                if (it.Format.Id == Sets.Cards) { PictureUse back = Back(it); back.Key = "cards-back"; back.Name = "card back"; back.Side = "back"; all.Add(back); }
+                if (!it.Format.Boxed) return all;
+            }
             if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (!it.Format.HasSpine) s.Named = it.Format.SideName; all.Add(s); }
             if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; if (it.Format.BackShape > 0) b.Named = it.Format.BackName; all.Add(b); }
             return all;

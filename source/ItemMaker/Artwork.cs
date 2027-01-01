@@ -378,12 +378,14 @@ namespace ItemMaker
         public ArtSession(Item it, string side)
         {
             Item = it; Format f = it.Format; if (f.Boxed && side == "spine") side = "box";
-            double usual = f.W / f.H; bool free = f.Decor != null || f.Id == CustomItems.Shared.Charm.Id || f.Id == "dakimakura" || f.Id == "figure_loose" || f.Id == "prop";
+            double usual = f.W / f.H; bool free = f.Decor != null || f.Silhouette || f.Id == "dakimakura" || f.Id == "figure_loose" || f.Id == "prop";
             if (f.IsSet) usual = PictureUse.Cover(it).Aspect; if (f.Id == "dakimakura") usual = 1000 / 2400.0;
             Add("cover", f.IsSet ? "Picture" : f.Back ? "Cover" : "Picture", it.Cover ?? (it.UsesShape && it.Shape != null ? Preview.Portrait(it) : null), usual, free, p => it.Cover = p);
             if (f.Boxed) { Add("box", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p); if (it.Spine == null && it.Usual != null) { Artwork a = Sides[1].Art; a.Base = it.Usual; a.Y = 0; } }
             else if (f.Spine) Add("spine", f.SideName, it.Spine, f.SideShape, false, p => it.Spine = p);
             if (f.Back) Add("back", f.BackName, it.Back, f.BackShape > 0 ? f.BackShape : usual, false, p => it.Back = p);
+            // card sets: a picture for the back of their cards (back.png)
+            if (f.IsSet && f.Id == Sets.Cards) Add("back", "Card back", it.Back, 756 / 1056.0, false, p => it.Back = p);
             if (!free) Sides[0].Art.Tall = PictureUse.Cover(it).H;
             At = Math.Max(0, Sides.FindIndex(s => s.Id == side));
         }

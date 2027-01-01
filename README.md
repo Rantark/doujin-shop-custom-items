@@ -306,7 +306,7 @@ The details are in `pack.json` in the pack's folder:
 | `item.json` | yes | The item's details, see below |
 | `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
 | `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
-| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a dakimakura and a card set `spine.png` is the picture on the box. For a clear file or mouse pad see "Clear files and mouse pads" |
+| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a dakimakura and a card set `spine.png` is the picture on the box; for a card set `back.png` is the back of the cards. For a clear file or mouse pad see "Clear files and mouse pads" |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
 | `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
 | `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
@@ -345,6 +345,7 @@ The details are in `pack.json` in the pack's folder:
 | `doujin`, `magazine` | 1000 x 1412 |
 | `goods` | 800 x 1200, clear file 1000 x 1427, mouse pad 1220 x 1000 |
 | `keychain` | Any shape, PNG with a transparent background, 1000 or more on the longer side |
+| `acrylic_stand` | Any shape, PNG with a transparent background, 1000 or more on the longer side |
 | `dvd` | 1000 x 1407 |
 | `game` | 1050 x 1500 |
 | `tapestry` | 1030 x 1456 |
@@ -385,6 +386,14 @@ A `keychain` is an acrylic charm made from `cover.png`, in the same kind of pack
 - The hole for the ring is placed by itself, near the middle at the top.
 - See-through gaps inside the picture stay clear. Loose parts, like a floating heart, are held by the acrylic. Parts very far from the rest are left out.
 - The card shows `title_ja`, or `title` if there is none, in the picture's main colour.
+- A picture without a transparent background becomes a rectangle.
+
+## Acrylic stands
+
+An `acrylic_stand` item (also written `stand`) is a shelf acrylic stand, sold as goods like the game's own stands. It takes the game's stand — base, bag, header card and sticker — and puts your `cover.png` on the charm.
+
+- The charm is cut along the edge of the picture, like a keychain but without the hole for the ring.
+- The picture rectangle, the name band and the name sticker on the bag are repainted in the picture's main colour, with `title_ja` in white, and `retail` on the price box.
 - A picture without a transparent background becomes a rectangle.
 
 ## Capsule toys
@@ -453,6 +462,7 @@ You can sell them or open them. The cards go in the binder, sell as singles and 
 - `retail` is one pack. A box holds 20 packs.
 - By hand, the mod shows your pictures as they are. The editor draws the frame, name and numbers onto them. Tick "My pictures are finished cards" if they already have that.
 - `pack.png` (832 x 1324) and `box.png` (1580 x 960) are the fronts of the pack and the box. Without them a card is used. The editor draws them.
+- `back.png` is the back of every card in the set. Without it the game's own card back is used.
 - If a set has no cards of a rarity, the next lower one takes its place in the packs.
 - Every rarity but `SEC` also comes as a foil.
 - The game counts all card packs as at least mild (heat 1).

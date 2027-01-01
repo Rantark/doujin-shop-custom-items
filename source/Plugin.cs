@@ -226,7 +226,8 @@ namespace CustomItems
             // To the game a keychain is goods with its own model.
             string asked = (json.S("format") ?? "").Trim().ToLowerInvariant();
             bool keychain = asked == Charm.Id || asked == "goods" && (json.S("model_from") ?? "").StartsWith("goods_key");   // the second is how they were made before version 1.2
-            if (keychain) json["format"] = "goods";
+            bool stand = asked == Stand.Id || asked == "stand";   // shelf acrylic stands are goods to the game
+            if (keychain || stand) json["format"] = "goods";
             if (!ProductFormats.TryParse(json.S("format"), out ProductFormat format))
                 throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker, prop, floor or wallpaper, for capsule toys gacha, for cards card_set");
             if (format == ProductFormat.TcgPack || format == ProductFormat.TcgBox || format == ProductFormat.TcgSingle)
@@ -271,6 +272,11 @@ namespace CustomItems
             {
                 Keychain.Make(data, line, dir, coverPath, cfg);
                 if (FindImage(dir, "skin") is string own) data.skin = Art.Finish(Art.Load(own), line.id + "_skin");
+                return new Item { folder = folder, line = line, data = data };
+            }
+            if (stand)
+            {
+                Stand.Make(data, line, Art.Load(coverPath), cfg);
                 return new Item { folder = folder, line = line, data = data };
             }
             bool pillow = line.format == ProductFormat.Dakimakura || line.format == ProductFormat.DakimakuraPack;   // both know the whole pillow

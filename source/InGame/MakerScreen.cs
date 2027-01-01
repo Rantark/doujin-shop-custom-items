@@ -341,7 +341,7 @@ namespace CustomItems.Maker
             foreach (Choice r in sides.Children())
             {
                 string n = (string)r.Tag, of = n == "Prize" || n == "Machine card" ? Sets.Gacha : n == "Card" || n == "Pack" || n == "Box" ? Sets.Cards : null;
-                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && !f.HasSpine || n == "In its pack" && f.Id != Charm.Id || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
+                r.Show(!(of != (f.IsSet ? f.Id : null) || n == "Spine" && !f.HasSpine || n == "In its pack" && !f.Silhouette || n == "Back" && deco && f.Decor.Mount != "floor" && f.Decor.Mount != "ceiling"));
             }
             NoSide();
             preview.Packed = false; preview.Side = First;
@@ -437,8 +437,8 @@ namespace CustomItems.Maker
         private void SetPicture(string path, string side, Action<Pic> set, double angle) => Try("", () => { Pic p = PictureUse.Fit(Item, side, Pic.Load(path)); SetPicture(p, set, angle); if (PictureUse.Told(new[] { p }) is string t) Say(t, true); });
         private void SetPicture(Pic p, Action<Pic> set, double angle)
         {
-            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Boxed && p == Item.Spine ? "Box" : Item.Format.Id == Sets.Cards ? "Pack" : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
-            if (Item.Format.Id == Charm.Id)
+            if (Item.Format.IsSet) { set(p); SetSide(Item.Format.Boxed && p == Item.Spine ? "Box" : Item.Format.Id == Sets.Cards ? (Item.Back == p ? "Back" : "Pack") : "Machine card"); Touch(); ShowPictures(); TurnTo(0); return; }
+            if (Item.Format.Silhouette)
                 try { var c = p.Charm; }
                 catch (Exception ex) { throw new Exception("That picture cannot be used: " + ex.Message + "."); }
             set(p); Touch(); ShowPictures(); NoSide(); TurnTo(angle);
@@ -465,10 +465,18 @@ namespace CustomItems.Maker
                 else cover.Show(Item.Cover, 440, 440 * 352 / 1024f);
                 coverHint.text = cards ? "The pack picture is printed on the booster pack, with your title over it. Best size: 832 x 1324. The box shows its upper part. Press Crop under Box to choose another part, or give it a picture of its own: 790 x 960 beside the title, or 1580 x 960 for all of the front." : "The card behind the machine's window. It also shows your title, the prizes and the price. Best size: 1024 x 352.";
                 Fail(coverError, null);
+                if (cards)
+                {
+                    // the back of the cards: a picture kept as back.png in the item's folder
+                    back.Show(true); back.Rename("Card back", Item.Back == null ? "Shown on the back of every card. Click to choose a picture" : "Click to choose another picture");
+                    back.Show(Item.Back, 119, 166);
+                    if (Item.Back == null) coverHint.text += " Your cards wear the game's own back until you add a card back. Best size: 756 x 1056.";
+                }
+                else back.Show(false);
                 SetSide(preview.Side ?? First); ShowSeries(); ShowSize();
                 return;
             }
-            double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Id == Charm.Id;
+            double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Silhouette;
             if (key && Item.Cover != null)
                 try { var c = Item.Cover.Charm; }
                 catch (Exception ex) { Item.Cover = null; Fail(coverError, "That picture cannot be used: " + ex.Message + "."); }
@@ -482,7 +490,7 @@ namespace CustomItems.Maker
                 cover.Show(Item.Cover, (float)w, (float)h);
                 if (Item.PictureReady) Fail(coverError, null);
                 bool solid = Item.Cover != null && Item.Cover.Outline.X.Length == 4;
-                coverHint.text = key ? KeyHint() : shape ? "This is what the store shows. PNG or JPG."
+                coverHint.text = key ? (f.Id == "acrylic_stand" ? StandHint() : KeyHint()) : shape ? "This is what the store shows. PNG or JPG."
                     : f.Id == "cutout" ? (solid ? "This picture has no see-through background, so the cutout is a plain rectangle. For a cut shape, use a PNG with a transparent background." : "Use a PNG with a transparent background. It is cut out around the edge, with a thin white border.")
                     : f.Id == "floor_sticker" ? "Any shape. A PNG with a transparent background is cut out around its edge." : f.IsSurface ? Facts.SurfaceHint(Item) : "Any shape, nothing is cut off. PNG or JPG, about 1000 x 1414 for a normal poster.";
                 preview.Show(Item); Redraw(); ShowSize();
@@ -513,6 +521,16 @@ namespace CustomItems.Maker
             return (c.Solid ? "This picture has no see-through background, so the charm is a plain rectangle. For a cut shape, use a PNG with a transparent background."
                 : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
                 : "Cut out around your picture, in clear acrylic with a thin white border.") + " The charm is " + N(c.Width) + " x " + N(c.Height) + " cm.";
+        }
+
+        private string StandHint()
+        {
+            if (Item.Cover == null) return "The stand is cut out around your picture, in clear acrylic on a base. Your title goes on the header card of its pack.";
+            Charm c = Item.Cover.StandCharm; string N(double v) => Math.Round(v * 100, 1).ToString(CultureInfo.InvariantCulture);
+            double h = 8.64, w = h * c.Width / Math.Max(.001, c.Height);
+            return (c.Solid ? "This picture has no see-through background, so the stand is a plain rectangle. For a cut shape, use a PNG with a transparent background."
+                : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
+                : "Cut out around your picture, in clear acrylic on a base, with a thin white border.") + " The stand is " + N(w) + " x " + N(h) + " cm.";
         }
 
         public void AddPages(string[] files)
@@ -617,7 +635,7 @@ namespace CustomItems.Maker
             }
             else
             {
-                bool plain = Item.Format.Decor != null || Item.Format.Id == Charm.Id, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null;
+                bool plain = Item.Format.Decor != null || Item.Format.Silhouette, noShape = Item.UsesShape && Item.Shape == null, noPicture = !Item.UsesShape && Item.Cover == null;
                 Fail(shapeError, noShape ? "Add a 3D model file." : null);
                 Fail(coverError, noPicture ? (plain ? "Add a picture. There is nothing to show without one." : "Add a cover picture. The game cannot show the item without one.") : null);
                 if (noShape || noPicture || noTitle)

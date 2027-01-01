@@ -33,7 +33,7 @@ namespace CustomItems.Maker
                 Try("The picture could not be finished. ", () =>
                 {
                     s.Finish();
-                    if (Item.Format.Id == CustomItems.Shared.Charm.Id && Item.Cover != null) try { var c = Item.Cover.Charm; } catch (Exception ex) { Item.Cover = was; throw new Exception(ex.Message + "."); }
+                    if (Item.Format.Silhouette && Item.Cover != null) try { var c = Item.Cover.Charm; } catch (Exception ex) { Item.Cover = was; throw new Exception(ex.Message + "."); }
                     after();
                 });
             }, (use, many, then) => Draw(new List<PictureUse> { use }, null, many, (f, at) => then(f), 0, true)) { Home = Root });

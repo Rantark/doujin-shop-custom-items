@@ -39,6 +39,8 @@ namespace ItemMaker
             return this;
         }
         public bool IsSet => Id == Sets.Gacha || Id == Sets.Cards;   // many prizes or cards in one item
+        /// Keychains and acrylic stands: a picture with a see-through background, cut to its own shape.
+        public bool Silhouette => Id == Charm.Id || Id == "acrylic_stand";
 
         public static readonly Format[] All =
         {
@@ -56,6 +58,8 @@ namespace ItemMaker
                 Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M14,9 V11 M8,11 H20 A2,2 0 0 1 22,13 V23 A2,2 0 0 1 20,25 H8 A2,2 0 0 1 6,23 V13 A2,2 0 0 1 8,11 Z M14,15 L15,17.2 L17.4,17.4 L15.6,19 L16.2,21.3 L14,20 L11.8,21.3 L12.4,19 L10.6,17.4 L13,17.2 Z" },
             new Format { Id = Charm.Id, Name = "Keychain", W = .064, H = .136, D = .019, PriceFactor = 1.2, CoverHint = "any shape",
                 Icon = "M14,2 A3,3 0 1 1 13.99,2 Z M14,8 V13.5 M7,11.5 L11,13.5 H17 L21,11.5 V19 A7,6 0 0 1 7,19 Z M11.3,18.4 V18.5 M16.7,18.4 V18.5 M13,21.4 H15" },
+            new Format { Id = "acrylic_stand", Name = "Acrylic stand", W = .08, H = .12, D = .03, PriceFactor = 1.5, CoverHint = "any shape",
+                Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M10,11 H18 L20,18 H17.5 V24 H10.5 V18 H8 Z M5,24 H23" },
             new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, CoverHint = "1030 x 1456",
                 Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
             new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Spine = true, Boxed = true, CoverHint = "1000 x 2400",
@@ -91,6 +95,7 @@ namespace ItemMaker
             if (s == "pvc" || s == "pvc_figure") s = "figure";
             if (s == "capsule_toys") s = Sets.Gacha;
             if (s == "tankoubon" || s == "adult_manga" || s == "comic") s = "manga";
+            if (s == "stand" || s == "acst") s = "acrylic_stand";
             return All.FirstOrDefault(f => f.Id == s);
         }
 
@@ -165,15 +170,18 @@ namespace ItemMaker
                 return tint.Value;
             }
         }
-        private Charm charm;
+        private Charm charm, standCharm;
         private BitmapSource print;
         private System.Windows.Media.Color accent;
         /// The keychain charm the mod makes from this picture. Fails when all of it is see-through.
-        public Charm Charm
+        public Charm Charm => CharmOf(true);
+        /// The same cut as a stand: no tab with a hole, since an acrylic stand has no ring.
+        public Charm StandCharm => CharmOf(false);
+        private Charm CharmOf(bool hole)
         {
-            get
             {
-                if (charm != null) return charm;
+                if (charm == null)
+                {
                 double k = Math.Min(1, 512.0 / Math.Max(Image.PixelWidth, Image.PixelHeight));
                 byte[] px = Small(k, out int w, out int h);
                 var alpha = new byte[w * h];
@@ -194,7 +202,19 @@ namespace ItemMaker
                 var r = new RenderTargetBitmap((int)pw, (int)ph, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
                 r.Render(v); r.Freeze();
                 print = r;
-                return charm = c;
+                charm = c;
+                if (!hole) return charm;
+                }
+                if (hole) return charm;
+                if (standCharm == null)
+                {
+                    double k = Math.Min(1, 512.0 / Math.Max(Image.PixelWidth, Image.PixelHeight));
+                    byte[] px = Small(k, out int w, out int h);
+                    var alpha = new byte[w * h];
+                    for (int i = 0; i < alpha.Length; i++) alpha[i] = px[i * 4 + 3];
+                    standCharm = Charm.Make(alpha, w, h, false);
+                }
+                return standCharm;
             }
         }
         public BitmapSource Print => Charm != null ? print : null;
