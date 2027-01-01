@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Build.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Runtime.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.Depth.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\Hshop.Game.Gacha.dll" Private="false" />
