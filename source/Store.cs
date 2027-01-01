@@ -62,7 +62,7 @@ namespace CustomItems
             After(typeof(PcApps), nameof(PcApps.GoHome), nameof(Closed));
             After(typeof(PcApps), nameof(PcApps.ClearCurrent), nameof(Closed));
             Before(typeof(PcAppBar), nameof(PcAppBar.SetApp), nameof(BeforeBar));
-            Before(typeof(PcDesktopScreen), "Launch", nameof(Closed));
+            Before(typeof(PcDesktopScreen), "Launch", nameof(Launched));
 
             // things that are sold from a later day on
             Type model = typeof(GameUiModels.OrderModel);
@@ -81,6 +81,8 @@ namespace CustomItems
         }
 
         private static void Closed() => On = false;
+        // Custom things are in the game's own apps too, so what was saved while the game runs is loaded whichever of them is opened.
+        private static void Launched() { On = false; Live.Sync(); }
 
         /// From the editor to the page an item is on.
         public static void Leave(HsScreen from, IUiNavigator nav, string tab)
@@ -246,7 +248,7 @@ namespace CustomItems
         }
 
         // What Custom Item Maker saved while the game runs is loaded when the tab is opened.
-        private static void BeforeSelect(string id) { if (id == Goods) Live.Sync(); }
+        private static void BeforeSelect(string id) { if (id == Goods || ModConfig.MergeItemsInBaseTabs.Value) Live.Sync(); }
 
         private static AccessTools.FieldRef<OrderScreen, string> dist;
         private static void AfterShow(OrderScreen __instance, bool on) { if (!on && dist(__instance) == Goods) Live.Sync(); }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -47,6 +47,7 @@ namespace CustomItems
             if (__result == null || __result.Count == 0) return;
             string dist = distOf(__instance);
             if (dist == "__upgrades") return;
+            if (Author.Length > 0 && !Packs.Authors().Contains(Author, StringComparer.OrdinalIgnoreCase)) Author = "";   // the last pack by them was taken away
             __result = __result.Where(o => Matches(IdOf(o))).ToList();
         }
 
@@ -76,10 +77,10 @@ namespace CustomItems
             VisualElement rowProto = heat;
 
             // Source, above Rating
-            VisualElement sourceTitle = HeadingCopy(headingProto, LocText.Pick("SOURCE", "ã‚½ãƒ¼ã‚¹"), "custom-filter-source-title");
+            VisualElement sourceTitle = HeadingCopy(headingProto, LocText.Pick("SOURCE", "ソース"), "custom-filter-source-title");
             VisualElement sourceRow = RowCopy(rowProto, "custom-filter-source");
-            sourceRow.Add(FilterChip(LocText.Pick("Vanilla", "é€šå¸¸"), Vanilla, () => { Vanilla = !Vanilla; Later(__instance); }));
-            sourceRow.Add(FilterChip(LocText.Pick("Custom", "ã‚«ã‚¹ã‚¿ãƒ "), Custom, () => { Custom = !Custom; Later(__instance); }));
+            sourceRow.Add(FilterChip(LocText.Pick("Vanilla", "通常"), Vanilla, () => { Vanilla = !Vanilla; Later(__instance); }));
+            sourceRow.Add(FilterChip(LocText.Pick("Custom", "カスタム"), Custom, () => { Custom = !Custom; Later(__instance); }));
             int at = children.IndexOf(heat);
             if (headingProto != null)
             {
@@ -91,13 +92,18 @@ namespace CustomItems
             filters.Insert(at + 1, sourceRow);
 
             // Pack dropdown and Author, at the end
-            filters.Add(HeadingCopy(headingProto, LocText.Pick("PACK", "ãƒ‘ãƒƒã‚¯"), "custom-filter-pack-title"));
-            filters.Add(PackDropdown(__instance));
+            if (Packs.DropdownChoices().Count > 1)
+            {
+                filters.Add(HeadingCopy(headingProto, LocText.Pick("PACK", "パック"), "custom-filter-pack-title"));
+                filters.Add(PackDropdown(__instance));
+            }
+            List<string> authors = Packs.Authors();
+            if (authors.Count == 0) return;
 
-            filters.Add(HeadingCopy(headingProto, LocText.Pick("AUTHOR", "ä½œè€…"), "custom-filter-author-title"));
+            filters.Add(HeadingCopy(headingProto, LocText.Pick("AUTHOR", "作者"), "custom-filter-author-title"));
             VisualElement authorRow = RowCopy(rowProto, "custom-filter-author");
-            authorRow.Add(FilterChip(LocText.Pick("All", "ã™ã¹ã¦"), Author.Length == 0, () => { Author = ""; Later(__instance); }));
-            foreach (string a in Packs.Authors())
+            authorRow.Add(FilterChip(LocText.Pick("All", "すべて"), Author.Length == 0, () => { Author = ""; Later(__instance); }));
+            foreach (string a in authors)
             {
                 string author = a;
                 authorRow.Add(FilterChip(author, string.Equals(Author, author, StringComparison.OrdinalIgnoreCase), () => { Author = string.Equals(Author, author, StringComparison.OrdinalIgnoreCase) ? "" : author; Later(__instance); }));
@@ -172,4 +178,3 @@ namespace CustomItems
         }
     }
 }
-

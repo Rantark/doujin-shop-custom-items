@@ -210,27 +210,29 @@ Press it to download the new version from this mod's GitHub page and put it in p
 `Custom Item Maker.exe` is updated too if you have it. If you do not, it is not added.
 Nothing is downloaded or changed by itself. To switch this off, untick "Tell me about new versions" in either editor. Then it does not contact GitHub at all.
 
-## The Custom tab
+## Where custom things are sold
 
-Everything custom is still in **Order stock** on the shop PC, under the **Custom** tab next to the suppliers, so you can see all custom goods in one place. The tab has pages for goods and cards, decorations, capsule toys, and sales. **Sales** lists how many of each custom item you sold, what they took in and what you kept after costs: today, in the last 7 or 28 days, or since the start.
+Custom things are sold next to the game's own:
 
-Without the Custom tab, custom goods are mixed into the game's four manufacturer tabs, sorted by type and rating like the game's own items. Custom decorations appear in **Furniture > Decoration**, custom capsule series in **Gacha**, and custom walls and floors in the **Interior** app.
+- Goods and cards are in **Order stock** on the shop PC, with the supplier the game would use for them. Suppliers open at their usual shop levels.
+- Decorations are in **Furniture > Decoration**, capsule toys in **Gacha**, floors and wallpapers in **Interior**.
 
-In the left filter panel of **Order stock**, use **Source** (Vanilla and/or Custom), **Pack**, and **Author** to narrow the list. The same **Pack** dropdown replaces the old top-right Pack button on the Custom goods page. In **Furniture > Decoration** and **Gacha**, Vanilla and Custom chips at the top of the list let you hide or show either kind.
+Chips at the top of Furniture and Gacha show or hide the game's own things and the custom ones. In Order stock the filters on the left have **Source**, and with packs also **Pack** and **Author**.
 
-### Settings
+Everything custom is also together under the **Custom** tab in **Order stock**, next to the suppliers. It has pages for goods and cards, decorations, capsule toys and sales, and nothing there needs a shop level.
+**Sales** lists how many of each custom item you sold, what they took in and what you kept after costs: today, in the last 7 or 28 days, or since the start.
 
-These options are in `BepInEx/config/doujinshop.customitems.cfg`. All are on by default.
+Items with an "Available from day" are locked until that day everywhere.
+
+To change this, close the game and edit `BepInEx/config/doujinshop.customitems.cfg`. All options are on by default.
 
 | Option | What it does |
 |---|---|
-| `ShowSurfacesInInterior` | Shows custom floors and wallpapers in the **Interior** app and hides the Custom tab's Floors and walls page. Switch it off to bring back that page and keep them out of the Interior app. |
+| `ShowSurfacesInInterior` | Sells custom floors and wallpapers in the **Interior** app. Switched off, the Custom tab has a page for them instead. |
 | `ShowDecorInFurniture` | Shows custom decorations in **Furniture > Decoration**, with Vanilla and Custom chips at the top of the list. |
 | `ShowCapsulesInGacha` | Shows custom capsule series in the **Gacha** app, with Vanilla and Custom chips at the top of the list. |
 | `MergeItemsInBaseTabs` | Shows custom goods and cards in the game's four manufacturer tabs, sorted by type and rating. |
 | `ShowCustomTab` | Shows the Custom tab next to the game's manufacturers. |
-
-Nothing under Custom needs a shop level. Items with an "Available from day" are locked until that day.
 
 ## Release rushes and sales
 
@@ -280,7 +282,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 - Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
 - Without the editor: unzip a pack made with Export into the game's folder, where `DoujinShopSimulator.exe` is. Packs made before version 1.13 go into the `Items` folder.
 
-With packs in `Items`, the left filter panel in **Order stock** has a **Pack** dropdown (one pack, everything by one maker, or **Other** for single items), plus **Author** and **Source** filters.
+With packs in `Items`, the filters on the left in **Order stock** have **Pack** (one pack, or **Other** for the single items) and **Author**. The other pages of the **Custom** tab have a **Pack** button.
 
 ## Packs
 
@@ -505,7 +507,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 
 - `cover.png` repeats over the whole floor or all walls. A seamless texture works best, because then no edges show.
 - `height` is how tall one picture is in the shop, up to 4 metres. The width follows from the picture's shape. Walls are about 2.75 m high, so a wallpaper with a height of 2.75 goes from the floor to the ceiling. On the 1F, posters cover the top 50 cm.
-- Buy them in the game's own **Interior** app. Choose the room, then floor or walls. You pay once, use it in every room you have, and can switch back for free. With `ShowSurfacesInInterior` on (the default), the Custom tab's Floors and walls page is hidden; switch that option off to use the Custom page instead.
+- Buy them in the game's own **Interior** app. Choose the room, then floor or walls. You pay once, use it in every room you have, and can switch back for free.
 
 ## 3D models
 
@@ -526,7 +528,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 - If you delete a floor or wallpaper, the rooms that had it get the shop's own look back the next time you load. If you add it again later, you have to buy it again.
 - With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
 - If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").
-- The first start after adding many items takes longer: their finished textures are made once and kept in `BepInEx/cache/CustomItems`, about 3.5 MB per item. While they are built, the loading screen shows progress below the bar ("Building your Mods, next launch will be faster"). You can delete that folder at any time; it is made again.
+- The first start after adding many items takes longer: their finished textures are made once and kept in `BepInEx/cache/CustomItems`, about 3.5 MB per item. Meanwhile the loading screen says how far it is. You can delete that folder at any time; it is made again.
 - The source is in `source`. `build.bat` rebuilds it with the .NET SDK.
 - To run the game without mods, rename `winhttp.dll` in the game folder.
 

@@ -83,10 +83,11 @@ namespace CustomItems
         }
 
         /// Reads the folders, the first time it is called.
+        /// Reads all folders, or the rest of them when the loading screen is still at it: the game must never see half of the items.
         private static void Ready()
         {
-            if (items != null) return;
-            BeginReady();
+            if (items == null) BeginReady();
+            if (!reading || inOne) return;
             while (readyAt < pending.Count) OneReady();
             EndReady();
         }
@@ -94,64 +95,66 @@ namespace CustomItems
         private static readonly List<string> pending = new List<string>();
         private static int readyAt, readyRead;
         private static Stopwatch readyClock;
-        private static bool announce;
+        private static bool reading, inOne;
 
         internal static bool NeedsReady => items == null;
 
         private static void BeginReady()
         {
             items = new List<Item>();
-            pending.Clear();
-            foreach (string dir in ItemMaker.ItemFolders.All()) if (!Off(dir)) pending.Add(dir);
+            reading = true;
             readyAt = readyRead = 0;
             readyClock = Stopwatch.StartNew();
-            int cached = 0;
-            try { if (Directory.Exists(Kept.Folder)) cached = Directory.GetFiles(Kept.Folder, "*.tex").Length; }
-            catch { }
-            announce = cached < pending.Count;
+            pending.Clear();
+            try { pending.AddRange(ItemMaker.ItemFolders.All().Where(d => !Off(d))); }
+            catch (Exception ex) { Log.LogError("The items could not be listed: " + ex); }
         }
 
         private static void OneReady()
         {
             string dir = pending[readyAt++];
+            inOne = true;
             // one bad item never stops the others
-            try { object it = Read(dir); Place(it); Live.Own(it, dir); readyRead++; }
-            catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
-            Live.Seen(dir);
+            try { object it = Read(dir); Place(it); Live.Own(it, dir); readyRead++; Live.Seen(dir); }
+            catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); try { Live.Seen(dir); } catch (Exception) { } }
+            finally { inOne = false; }
         }
 
         private static void EndReady()
         {
+            reading = false;
             Kept.Clean();
             Log.LogInfo($"{readyRead} item(s) read in {readyClock.ElapsedMilliseconds} ms, with {Kept.Found} finished set(s) of textures from before and {Kept.Made} new");
         }
 
-        /// Builds the folders over a few frames under the loading screen, so the progress line can be seen.
+        /// Reads the folders over a few frames under the loading screen, so that it keeps moving and can say what takes so long.
+        /// Nothing in here may fail, as the save would then never load.
         internal static IEnumerator ReadyUnderLoader()
         {
             if (items != null) yield break;
-            Hshop.Build.HsBootLoader.Show();
-            Hshop.Build.HsBootLoader.Booting = true;
+            Loader(() => { Hshop.Build.HsBootLoader.Show(); Hshop.Build.HsBootLoader.Booting = true; });
             BeginReady();
-            if (announce) Hshop.Build.HsBootLoader.Note = $"Building your Mods, next launch will be faster (0/{pending.Count})";
+            int made = Kept.Made;
+            bool told = false;
             Stopwatch slice = Stopwatch.StartNew();
-            while (readyAt < pending.Count)
+            while (reading && readyAt < pending.Count)
             {
                 OneReady();
-                if (announce)
+                // only when textures really are being made; from the next start on they are there
+                if (Kept.Made > made)
                 {
-                    Hshop.Build.HsBootLoader.Note = $"Building your Mods, next launch will be faster ({readyAt}/{pending.Count})";
-                    Hshop.Build.HsBootLoader.Progress = Mathf.Max(Hshop.Build.HsBootLoader.Progress, Mathf.Lerp(0.01f, 0.05f, (float)readyAt / Mathf.Max(1, pending.Count)));
+                    told = true;
+                    Loader(() => Hshop.Build.HsBootLoader.Note = Hshop.UI.ViewModels.LocText.Pick("Preparing your custom items. The next start will be faster", "カスタムアイテムを準備しています。次回の起動は速くなります") + $" ({readyAt}/{pending.Count})");
                 }
-                if (slice.ElapsedMilliseconds >= 30)
-                {
-                    yield return null;
-                    slice.Restart();
-                }
+                Loader(() => Hshop.Build.HsBootLoader.Progress = Mathf.Max(Hshop.Build.HsBootLoader.Progress, .05f * readyAt / pending.Count));
+                if (slice.ElapsedMilliseconds < 30) continue;
+                yield return null;
+                slice.Restart();
             }
-            EndReady();
-            if (announce) Hshop.Build.HsBootLoader.Note = "";
+            if (reading) EndReady();
+            if (told) Loader(() => Hshop.Build.HsBootLoader.Note = "");
         }
+        private static void Loader(Action a) { try { a(); } catch (Exception ex) { Log.LogDebug("Loading screen: " + ex.Message); } }
 
         internal static bool Off(string dir) => ItemMaker.ItemFolders.Off(dir);
 
@@ -284,7 +287,7 @@ namespace CustomItems
             bool stand = asked == Stand.Id || asked == "stand";   // shelf acrylic stands are goods to the game
             if (keychain || stand) json["format"] = "goods";
             if (!ProductFormats.TryParse(json.S("format"), out ProductFormat format))
-                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker, prop, floor or wallpaper, for capsule toys gacha, for cards card_set");
+                throw new Exception("unknown or missing \"format\". Use doujin, manga, magazine, dvd, game, goods, keychain, acrylic_stand, tapestry, dakimakura, figure, figure_loose, or for decorations poster_framed, poster, poster_hanging, cutout, floor_sticker, prop, floor or wallpaper, for capsule toys gacha, for cards card_set");
             if (format == ProductFormat.TcgPack || format == ProductFormat.TcgBox || format == ProductFormat.TcgSingle)
                 throw new Exception("packs, boxes and single cards come with a whole set. Use \"card_set\"");
 
@@ -331,7 +334,7 @@ namespace CustomItems
             }
             if (stand)
             {
-                Stand.Make(data, line, Art.Load(coverPath), cfg);
+                Stand.Make(data, line, dir, coverPath, cfg);
                 return new Item { folder = folder, line = line, data = data };
             }
             bool pillow = line.format == ProductFormat.Dakimakura || line.format == ProductFormat.DakimakuraPack;   // both know the whole pillow

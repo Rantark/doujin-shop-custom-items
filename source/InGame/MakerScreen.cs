@@ -473,7 +473,8 @@ namespace CustomItems.Maker
                     if (Item.Back == null) coverHint.text += " Your cards wear the game's own back until you add a card back. Best size: 756 x 1056.";
                 }
                 else back.Show(false);
-                SetSide(preview.Side ?? First); ShowSeries(); ShowSize();
+                foreach (Choice r in sides.Children()) if ((string)r.Tag == "Back") r.Show(cards && Item.Back != null);
+                SetSide(preview.Side == "Back" && Item.Back == null ? First : preview.Side ?? First); ShowSeries(); ShowSize();
                 return;
             }
             double h = 250, w = h * f.W / f.H, bh = 165; bool deco = f.Decor != null, shape = Item.UsesShape, key = f.Silhouette;
@@ -527,7 +528,7 @@ namespace CustomItems.Maker
         {
             if (Item.Cover == null) return "The stand is cut out around your picture, in clear acrylic on a base. Your title goes on the header card of its pack.";
             Charm c = Item.Cover.StandCharm; string N(double v) => Math.Round(v * 100, 1).ToString(CultureInfo.InvariantCulture);
-            double h = 8.64, w = h * c.Width / Math.Max(.001, c.Height);
+            double h = .0864, w = h * c.Width / Math.Max(.001, c.Height);
             return (c.Solid ? "This picture has no see-through background, so the stand is a plain rectangle. For a cut shape, use a PNG with a transparent background."
                 : c.Dropped ? "Some parts were too far from the rest to hold on to, so they were left out. Move them closer in your picture to keep them."
                 : "Cut out around your picture, in clear acrylic on a base, with a thin white border.") + " The stand is " + N(w) + " x " + N(h) + " cm.";

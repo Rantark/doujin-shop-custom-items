@@ -219,7 +219,7 @@ namespace ItemMaker
             var all = new List<PictureUse> { Cover(it) }; all[0].Side = "cover";
             if (it.Format.IsSet)
             {
-                if (it.Format.Id == Sets.Cards) { PictureUse back = Back(it); back.Key = "cards-back"; back.Name = "card back"; back.Side = "back"; all.Add(back); }
+                if (it.Format.Id == Sets.Cards) { PictureUse back = Back(it); back.Key = "cards-back"; back.Name = "card back"; back.Side = "back"; back.Named = "Card back"; all.Add(back); }
                 if (!it.Format.Boxed) return all;
             }
             if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (!it.Format.HasSpine) s.Named = it.Format.SideName; all.Add(s); }

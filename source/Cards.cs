@@ -23,8 +23,7 @@ namespace CustomItems
         public string dir, itemId;
         private string pack, box;
         private bool framed;
-        private string backPath;
-        private Texture2D backTex;
+        private Texture2D back;   // on the back of every card, null for the game's own
         private Dictionary<string, string> files = new Dictionary<string, string>();   // card id -> its picture
 
         internal static readonly List<CardSet> all = new List<CardSet>();
@@ -45,8 +44,7 @@ namespace CustomItems
             // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
             Watch(h, "TcgCard.Make", () => h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))));
             Watch(h, "TcgCard.Apply", () => h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))));
-            // Single card products are copies of a template prefab; both hooks make sure a copy wears its own card.
-            Watch(h, "TcgSingles.Template", () => h.Patch(AccessTools.Method(typeof(TcgSingles), "Template"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterTemplate))));
+            // Single card products are copies of a template prefab; a copy has to wear its own card.
             Watch(h, "Product.OnEnable", () => h.Patch(AccessTools.Method(typeof(Product), "OnEnable"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterProductEnable))));
             // A single card product needs its holder model (ShopWorld.Extra[id].prefab); without it the shop falls back
             // to a placeholder cube, which is a missing shader in this game's URP build (flat magenta, card-holder sized).
@@ -59,57 +57,50 @@ namespace CustomItems
             catch (Exception ex) { Plugin.Log.LogError("Card sets: " + what + " could not be watched: " + ex.Message); }
         }
 
-        private static readonly HashSet<string> backLogged = new HashSet<string>();
-        private static bool watchedMake, watchedApply;
-
-        /// The set's own card back (back.png in its folder), read once.
-        /// _BackMap's alpha channel is the foil-stamped logo mask (the game's own, 1024 x 1024, has 255 on its gold
-        /// parts and 0 elsewhere, and its art is stretched 1.396x sideways so the 0..1 face UVs squeeze it back).
-        /// A card-aspect picture needs no stretching; one without any transparency must not turn the whole back
-        /// into foil, so a uniform alpha becomes 0.
-        private static Texture2D Back(CardSet s)
+        /// The set's own card back (back.png in its folder), or null.
+        /// _BackMap's alpha channel is the mask of the game's foil-stamped logo: 255 on its gold parts, 0 elsewhere. So a picture
+        /// without see-through parts gets 0 everywhere, or all of the back would shine like foil. A JPG has no such channel at first.
+        private static Texture2D Back(string dir, string id)
         {
-            if (s.backPath == null) return null;
-            if (s.backTex != null) return s.backTex;
+            string file = Item.FindImage(dir, "back");
+            if (file == null) return null;
+            byte[] none = null;
             try
             {
-                Texture2D t = Art.Load(s.backPath);
-                Color32[] px = t.GetPixels32();
-                bool same = true;
-                for (int i = 1; i < px.Length && same; i++) if (px[i].a != px[0].a) same = false;
-                if (same) { for (int i = 0; i < px.Length; i++) px[i].a = 0; t.SetPixels32(px); t.Apply(true); }
-                s.backTex = Art.Finish(t, "custom_" + s.set.id + "_back");
-                Plugin.Log.LogInfo(s.itemId + ": card back texture " + s.backTex.width + " x " + s.backTex.height + (same ? ", no foil mask" : ", alpha kept as foil mask"));
+                return Kept.Get(dir, "back", new[] { file }, ref none, () =>
+                {
+                    Texture2D t = Art.Load(file);
+                    Color32[] px = t.GetPixels32();
+                    if (px.All(p => p.a == px[0].a))
+                    {
+                        for (int i = 0; i < px.Length; i++) px[i].a = 0;
+                        if (t.format != TextureFormat.RGBA32 && t.format != TextureFormat.ARGB32) { var with = new Texture2D(t.width, t.height, TextureFormat.RGBA32, true); Object.Destroy(t); t = with; }
+                        t.SetPixels32(px);
+                        t.Apply(true);
+                    }
+                    return new[] { Art.Finish(t, "custom_" + id + "_back") };
+                })[0];
             }
-            catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": the card back could not be loaded: " + ex.Message); s.backPath = null; return null; }
-            return s.backTex;
+            catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(dir) + ": the card back could not be loaded: " + ex.Message); return null; }
         }
 
         /// Puts the set's own picture on the back of a card material (_BackMap, the sheet's "Card back" map).
         private static void Wear(CardSet s, Material m)
         {
-            Texture2D t = Back(s);
-            if (m == null || t == null) return;
-            m.SetTexture("_BackMap", t);
-            if (backLogged.Add(s.set.id)) Plugin.Log.LogInfo(s.itemId + ": card back " + Path.GetFileName(s.backPath) + " on " + m.name);
+            if (m != null && s.back != null) m.SetTexture("_BackMap", s.back);
         }
 
         /// The material TcgCard.Make builds for every card, also when it comes back from the cache.
-        private static void AfterMaterial(TcgSet set, string versionKey, ref Material __result)
+        private static void AfterMaterial(string versionKey, Material __result)
         {
-            if (!watchedMake) { watchedMake = true; Plugin.Log.LogInfo("Card backs: TcgCard.Make runs (first key " + versionKey + ")"); }
             if (__result == null || versionKey == null || !Mine(versionKey)) return;
             TcgSet.ParseKey(versionKey, out string card, out _);
             Wear(owner[card], __result);
         }
 
-        private static readonly HashSet<string> singleLogged = new HashSet<string>();
-        private static bool loggedTemplate;
-
         /// TcgCard.Apply hands that material to the card's renderer: whatever it got, it wears our back.
         private static void AfterApply(TcgCard __instance)
         {
-            if (!watchedApply) { watchedApply = true; Plugin.Log.LogInfo("Card backs: TcgCard.Apply runs (first key " + (__instance != null ? __instance.key : null) + ")"); }
             if (__instance == null || __instance.key == null || !Mine(__instance.key)) return;
             TcgSet.ParseKey(__instance.key, out string card, out _);
             MeshRenderer r = __instance.GetComponent<MeshRenderer>();
@@ -120,39 +111,6 @@ namespace CustomItems
                 if (s != null) r.sharedMaterial = TcgCard.MaterialFor(s, __instance.key);
             }
             if (r != null && r.sharedMaterial != null) Wear(owner[card], r.sharedMaterial);
-            string single = SingleRoot(__instance);
-            if (single != null && singleLogged.Add(__instance.key))
-                Plugin.Log.LogInfo("card singles: " + __instance.key + " in " + single + " got " + Seen(r));
-        }
-
-        private static string Seen(MeshRenderer r)
-        {
-            if (r == null) return "no renderer";
-            Material m = r.sharedMaterial;
-            if (m == null) return "no material";
-            string shader = m.shader != null ? m.shader.name : "no shader";
-            bool front = m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null;
-            return m.name + " (" + shader + ", front " + (front ? "set" : "missing") + ")";
-        }
-
-        /// The name of the single card product a TcgCard sits in, if any.
-        private static string SingleRoot(TcgCard card)
-        {
-            Transform t = card.transform;
-            for (int i = 0; i < 4 && t != null; i++, t = t.parent)
-                if (t.name.StartsWith(TcgSingles.Prefix)) return t.name;
-            return null;
-        }
-
-        /// The single-card template is built with the blank template material and is never shown itself.
-        private static void AfterTemplate(GameObject __result)
-        {
-            if (__result == null || loggedTemplate) return;
-            TcgCard card = __result.GetComponentInChildren<TcgCard>(true);
-            if (card == null || card.key == null || !card.key.StartsWith("cs")) return;
-            loggedTemplate = true;
-            MeshRenderer r = card.GetComponent<MeshRenderer>();
-            Plugin.Log.LogInfo("card singles: template " + __result.name + " (" + card.key + ") card material " + (r != null && r.sharedMaterial != null ? r.sharedMaterial.name : "null"));
         }
 
         /// Before the shop spawns a single card product of ours, make sure its holder model exists.
@@ -166,15 +124,8 @@ namespace CustomItems
             if (!owner.TryGetValue(card, out CardSet s)) return;
             ShopWorld.Extra.TryGetValue(id, out ProductData data);
             if (data != null && data.prefab != null) return;
-            if (spawnLogged.Add(id))
-                Plugin.Log.LogInfo("card singles: " + id + " was about to spawn with " + (data == null ? "no product data" : "no holder model") + "; making the templates");
             TcgSingles.RegisterData(s.set);
-            ShopWorld.Extra.TryGetValue(id, out data);
-            if (spawnLogged.Count == 1)
-                Plugin.Log.LogInfo("card singles: after making the templates " + id + " has " + (data == null ? "no product data" : data.prefab != null ? "holder model " + data.prefab.name : "still no holder model"));
         }
-
-        private static readonly HashSet<string> spawnLogged = new HashSet<string>();
 
         /// A spawned single is a copy of that template; make sure its card wears its own material, not the blank one.
         private static void AfterProductEnable(Product __instance)
@@ -185,8 +136,6 @@ namespace CustomItems
             MeshRenderer r = card.GetComponent<MeshRenderer>();
             if (r == null || (r.sharedMaterial != null && r.sharedMaterial.name != "TcgCard_template")) return;
             card.Apply();
-            if (singleLogged.Add(card.key))
-                Plugin.Log.LogInfo("card singles: " + card.key + " spawned with the template material, now " + (r.sharedMaterial != null ? r.sharedMaterial.name : "nothing"));
         }
 
         private static void AfterShipped(ref IEnumerable<TcgSet> __result)
@@ -296,8 +245,7 @@ namespace CustomItems
             foreach (var kv in like.kinds) set.kinds[kv.Key] = kv.Value;
 
             var mine = new CardSet { set = set, dir = dir, itemId = json.S("id"), framed = !json.B("finished_cards") };
-            mine.backPath = Item.FindImage(dir, "back");
-            Plugin.Log.LogInfo(mine.itemId + ": card back " + (mine.backPath != null ? Path.GetFileName(mine.backPath) : "none, the game's own"));
+            mine.back = Back(dir, id);
             var byId = (Dictionary<string, TcgCardDef>)AccessTools.Field(typeof(TcgSet), "byId").GetValue(set);
             List<object> cards = json.Has("cards") ? json["cards"] as List<object> : null;
             int at = 0;

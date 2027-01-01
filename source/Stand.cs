@@ -31,12 +31,13 @@ namespace CustomItems
         private const float Thick = .005f;          // the game's own stand plate is 5 mm thick
         private const float Chamfer = .0005f;
         private const float PrintZ = .0011f;        // print inside the back face, seen through the acrylic
+        private const float BackZ = .0014f;         // the white layer behind the print, seen from behind
         private const float BaseZ = .0375f;         // below this the game's stand is its base, not its charm
 
         private static ProductData model;
         private static Color32[] template;          // the game's own stand sheet, in pixels
 
-        public static void Make(ProductData data, CatalogueItem line, Texture2D pic, GameConfig cfg)
+        public static void Make(ProductData data, CatalogueItem line, string dir, string picture, GameConfig cfg)
         {
             if (model == null)
             {
@@ -44,9 +45,22 @@ namespace CustomItems
                     ?? throw new Exception("this version of the game has no acrylic stand to take the pack from");
             }
 
-            var art = new StandArt(pic);
-            CutoutMesh.Shape shape = CutoutMesh.FromArt(pic, CharmHeight, Border)
-                ?? throw new Exception("the picture has no outline: give it a transparent background");
+            // The outline and the picture's place on the sheet are kept along with the textures, so the picture is not needed again.
+            byte[] note = null;
+            Texture2D[] looks = Kept.Get(dir, "stand", new[] { picture }, ref note, () =>
+            {
+                Texture2D pic = Art.Load(picture);
+                try
+                {
+                    var art = new StandArt(pic);
+                    CutoutMesh.Shape cut = CutoutMesh.FromArt(pic, CharmHeight, Border)
+                        ?? throw new Exception("the picture has no outline: give it a transparent background");
+                    note = Note(cut, art.At4);
+                    return new[] { Sheet(art, line), Cover(art, line) };
+                }
+                finally { Object.Destroy(pic); }
+            }, () => note);
+            CutoutMesh.Shape shape = Shape(note, out Vector4 place);
             Mesh plate = CutoutMesh.Plate(shape, Thick, Chamfer, "custom_" + line.id + "_stand");
             Mesh cap = CutoutMesh.Cap(plate, PrintZ, "custom_" + line.id + "_print");
 
@@ -57,22 +71,43 @@ namespace CustomItems
             {
                 Material[] mats = mf.GetComponent<Renderer>().sharedMaterials;
                 if (mats.Length < 4) continue;   // the price / label sticker
-                mf.sharedMesh = Swap(mf.sharedMesh, mats, plate, cap, art, line.id);
+                mf.sharedMesh = Swap(mf.sharedMesh, mats, plate, cap, place, line.id);
                 any = true;
             }
             if (!any) throw new Exception("the game's acrylic stand is built differently in this version");
 
             data.prefab = go;
             data.packaging = GoodsPack.OppStand;
-            data.skin = Sheet(art, line);
-            data.cover = Cover(art, line);
-            Object.Destroy(pic);
+            data.skin = looks[0];
+            data.cover = looks[1];
             Plugin.Log.LogInfo($"{line.id}: acrylic stand charm {shape.w * 1000:F0} x {shape.h * 1000:F0} mm, {shape.outline.Count} outline points");
+        }
+
+        private static byte[] Note(CutoutMesh.Shape s, Vector4 place)
+        {
+            var all = new List<float> { place.x, place.y, place.z, place.w, s.w, s.h, s.vOffset };
+            foreach (Vector2 p in s.outline) { all.Add(p.x); all.Add(p.y); }
+            return all.SelectMany(BitConverter.GetBytes).ToArray();
+        }
+        private static CutoutMesh.Shape Shape(byte[] note, out Vector4 place)
+        {
+            float At(int i) => BitConverter.ToSingle(note, i * 4);
+            place = new Vector4(At(0), At(1), At(2), At(3));
+            var s = new CutoutMesh.Shape { w = At(4), h = At(5), vOffset = At(6) };
+            for (int i = 7; i * 4 < note.Length; i += 2) s.outline.Add(new Vector2(At(i), At(i + 1)));
+            return s;
+        }
+
+        /// Whether a UV of the game's mesh looks at the print rectangle.
+        private static bool InPrint(Vector2 uv)
+        {
+            float x = uv.x * Size, y = (1f - uv.y) * Size;
+            return x >= Print.x - 1 && x <= Print.x + Print.width + 1 && y >= Print.y - 1 && y <= Print.y + Print.height + 1;
         }
 
         /// The game's mesh with its charm replaced: its base, bag and header stay, the picture comes from ours.
         /// The prefab's coordinates: X right, Z up, the front faces -Y.
-        private static Mesh Swap(Mesh from, Material[] mats, Mesh plate, Mesh cap, StandArt art, string id)
+        private static Mesh Swap(Mesh from, Material[] mats, Mesh plate, Mesh cap, Vector4 place, string id)
         {
             Vector3[] v = from.vertices, n = from.normals;
             Vector4[] t = from.tangents;
@@ -82,6 +117,7 @@ namespace CustomItems
 
             var ov = new List<Vector3>(); var on = new List<Vector3>(); var ot = new List<Vector4>(); var ouv = new List<Vector2>();
             var tris = mats.Select(m => new List<int>()).ToArray();
+            Vector2 white = Vector2.zero; bool backed = false;   // where the sheet is white, for the layer behind the print
             for (int s = 0; s < mats.Length; s++)
             {
                 int[] tri = from.GetTriangles(s);
@@ -93,7 +129,12 @@ namespace CustomItems
                     {
                         if (Mathf.Max(v[a].z, Mathf.Max(v[b].z, v[c].z)) >= BaseZ) continue;   // their charm, not the base
                     }
-                    else if (s == cover && art.InPrint(uv[a]) && art.InPrint(uv[b]) && art.InPrint(uv[c])) continue;   // their print
+                    else if (s == cover && Mathf.Max(v[a].z, Mathf.Max(v[b].z, v[c].z)) >= BaseZ && Mathf.Min(v[a].y, Mathf.Min(v[b].y, v[c].y)) > (PrintZ + BackZ) / 2f)
+                    {
+                        white = uv[a]; backed = true;   // the white layer in the shape of their charm
+                        continue;
+                    }
+                    else if (s == cover && InPrint(uv[a]) && InPrint(uv[b]) && InPrint(uv[c])) continue;   // their print
                     for (int j = 0; j < 3; j++)
                     {
                         int o = tri[i + j];
@@ -113,9 +154,11 @@ namespace CustomItems
             // faces -Z. The prefab's front faces -Y with the viewer at -Y, so x has to turn around too, or the
             // mapping would mirror the mesh and turn every triangle inside out (Unity culls the print).
             Vector3 Pos(Vector3 p) => new Vector3(-p.x, p.z, Foot + p.y);
+            // a UV of our charm (0..1 across the picture) on the sheet: u right, v runs up while the sheet runs down
+            Vector2 ToSheet(Vector2 q) => new Vector2((place.x + q.x * place.z) / Size, 1f - (place.y + (1f - q.y) * place.w) / Size);
             Vector3 Nrm(Vector3 q) => new Vector3(-q.x, q.z, q.y);
 
-            void Add(Mesh m, int sub, int s, bool print)
+            void Add(Mesh m, int sub, int s, bool print, bool back = false)
             {
                 Vector3[] mv = m.vertices, mn = m.normals;
                 Vector2[] mu = m.uv;
@@ -125,13 +168,14 @@ namespace CustomItems
                 for (int i = 0; i < tri.Length; i += 3)
                     for (int j = 0; j < 3; j++)
                     {
-                        int o = tri[i + j];
+                        int o = tri[back ? i + 2 - j : i + j];
                         if (!map.TryGetValue(o, out int at))
                         {
                             map[o] = at = ov.Count;
-                            ov.Add(Pos(mv[o])); on.Add(Nrm(mn.Length > 0 ? mn[o] : Vector3.back));
+                            Vector3 to = Pos(mv[o]);
+                            ov.Add(back ? new Vector3(to.x, BackZ, to.z) : to); on.Add(back ? Vector3.up : Nrm(mn.Length > 0 ? mn[o] : Vector3.back));
                             ot.Add(mt.Length > 0 ? new Vector4(-mt[o].x, mt[o].z, mt[o].y, mt[o].w) : new Vector4(1f, 0f, 0f, 1f));
-                            ouv.Add(print ? art.ToSheet(mu[o]) : mu[o]);
+                            ouv.Add(back ? white : print ? ToSheet(mu[o]) : mu[o]);
                         }
                         tris[s].Add(at);
                     }
@@ -140,6 +184,7 @@ namespace CustomItems
             Add(plate, 1, faces, false);   // back faces
             Add(plate, 2, edge, false);    // the clear edge
             Add(cap, 0, cover, true);      // the print
+            if (backed) Add(cap, 0, cover, false, true);   // the white layer behind it
 
             var mesh = new Mesh { name = "custom_" + id + "_" + from.name, hideFlags = HideFlags.HideAndDontSave, indexFormat = ov.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(ov);
@@ -275,6 +320,8 @@ namespace CustomItems
             private readonly int x0, y0, x1, y1;
             private readonly Color32[] px;   // rows from the bottom, as Unity keeps them
             private readonly float ax, ay, aw, ah;
+            /// Where the whole picture lies on the sheet: left, top, width, height.
+            public Vector4 At4 => new Vector4(ax, ay, aw, ah);
 
             public StandArt(Texture2D t)
             {
@@ -330,20 +377,6 @@ namespace CustomItems
                 if (c.a >= 255) return c;
                 float k = c.a / 255f;
                 return new Color32((byte)(card.r + (c.r - card.r) * k), (byte)(card.g + (c.g - card.g) * k), (byte)(card.b + (c.b - card.b) * k), 255);
-            }
-
-            /// Whether a UV of the game's mesh looks at the print rectangle.
-            public bool InPrint(Vector2 uv)
-            {
-                float x = uv.x * Size, y = (1f - uv.y) * Size;
-                return x >= Print.x - 1 && x <= Print.x + Print.width + 1 && y >= Print.y - 1 && y <= Print.y + Print.height + 1;
-            }
-
-            /// A UV of our charm (u, v: 0..1 across the picture, V down) as a UV of the sheet.
-            public Vector2 ToSheet(Vector2 uv)
-            {
-                float x = ax + uv.x * aw, y = ay + (1f - uv.y) * ah;   // u right, v runs up while the sheet runs down
-                return new Vector2(x / Size, 1f - y / Size);
             }
         }
     }
