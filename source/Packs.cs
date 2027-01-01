@@ -42,6 +42,13 @@ namespace CustomItems
         /// Is it to be seen now?
         public static bool Shows(string id) { if (Chosen.Length == 0) return true; Read(); return !of.TryGetValue(id, out Pack p) || Fits(p); }
 
+        /// Which pack an item belongs to, or null when it is in no folder.
+        public static Pack PackOf(string id) { Read(); return id != null && of.TryGetValue(id, out Pack p) ? p : null; }
+        /// The makers named in pack.json files.
+        public static List<string> Authors() { Read(); return of.Values.Where(p => p != null && !string.IsNullOrEmpty(p.Author)).GroupBy(p => p.Author, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First().Author).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList(); }
+        public static void Choose(string key) => Chosen = key ?? "";
+
         private static List<(string key, string name)> Choices()
         {
             Read();
@@ -53,8 +60,27 @@ namespace CustomItems
             if (of.Values.Any(p => p == null)) l.Add(("none", LocText.Pick("Other", "その他")));
             return l;
         }
+        /// What the order screen's Pack dropdown offers: everything, each pack, and Other.
+        public static List<(string key, string name)> DropdownChoices()
+        {
+            List<(string key, string name)> all = Choices();
+            return all.Where(c => !c.key.StartsWith("by:") || c.key == Chosen).ToList();
+        }
+        public static string ChoiceName(string key)
+        {
+            List<(string key, string name)> all = Choices();
+            foreach (var c in all) if (c.key == key) return c.name;
+            return LocText.Pick("Everything", "すべて");
+        }
         /// Changes whenever the button has to be made again.
         public static string State { get { Read(); return Chosen + "|" + read; } }
+
+        /// Opens the pack list under any element on the order page.
+        public static void Dropdown(VisualElement anchor, Action again)
+        {
+            List<(string key, string name)> all = DropdownChoices(); if (all.Count < 2) return;
+            Open(anchor, all, again);
+        }
 
         /// The button at the end of the tab's own row. `again` draws the page anew.
         public static void Button(VisualElement row, Action again)
@@ -70,8 +96,10 @@ namespace CustomItems
 
         private static void Open(VisualElement tab, List<(string key, string name)> all, Action again)
         {
-            VisualElement root = tab; while (root.parent != null && root.name != "custom-pages") root = root.parent;
-            root = root.parent; while (root.parent != null && root.Q("body") == null && root.Q(null, "pc-addressbar") == null) root = root.parent;
+            VisualElement root = tab;
+            while (root.parent != null && root.parent.name != "custom-pages" && root.Q("body") == null && root.Q(null, "pc-addressbar") == null && root.Q(null, "pc-filters") == null && !root.ClassListContains("hs-screen")) root = root.parent;
+            while (root.parent != null && root.Q("body") == null && root.Q(null, "pc-addressbar") == null && root.Q(null, "pc-filters") == null) root = root.parent;
+            if (root == null) return;
             // over the whole page, so a click beside the list closes it
             var over = new VisualElement { name = "custom-packs-list" }; over.style.position = Position.Absolute; over.style.left = over.style.right = over.style.top = over.style.bottom = 0;
             over.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); over.RemoveFromHierarchy(); });
@@ -87,7 +115,7 @@ namespace CustomItems
                 list.Add(line);
             }
             over.Add(list); root.Add(over);
-            Rect at = root.WorldToLocal(tab.worldBound); s.top = at.yMax + 4; s.left = Mathf.Max(8, at.xMax - 420);
+            Rect at = root.WorldToLocal(tab.worldBound); s.top = at.yMax + 4; s.left = Mathf.Max(8, Mathf.Min(at.x, root.layout.width - 428));
         }
     }
 }

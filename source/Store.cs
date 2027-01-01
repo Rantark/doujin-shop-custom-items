@@ -41,12 +41,15 @@ namespace CustomItems
 
             barOf = AccessTools.FieldRefAccess<DepthPcScreen, PcAppBar>("bar"); section = AccessTools.FieldRefAccess<DepthPcScreen, string>("section"); furnitureTab = AccessTools.FieldRefAccess<DepthPcScreen, string>("tab");
             dist = AccessTools.FieldRefAccess<OrderScreen, string>("dist");
+            offersField = AccessTools.FieldRefAccess<GameUiModels.OrderModel, List<IOffer>>("offers");
 
             After(typeof(Distributors), nameof(Distributors.Of), nameof(AfterOf));
             After(typeof(Distributors), nameof(Distributors.Name), nameof(AfterName));
             h.Patch(AccessTools.PropertyGetter(typeof(GameUiModels.OrderModel), "Distributors"), null, Me(nameof(AfterDistributors)));
             Before(typeof(OrderScreen), nameof(OrderScreen.SelectDistributor), nameof(BeforeSelect));
             h.Patch(AccessTools.Method(typeof(OrderScreen), "RebuildAll"), Me(nameof(BeforeGoods)), Me(nameof(AfterGoods)));
+            h.Patch(AccessTools.Method(typeof(OrderScreen), "BuildFilters"), null, new HarmonyMethod(typeof(OrderFilters), nameof(OrderFilters.AfterBuildFilters)));
+            h.Patch(AccessTools.Method(typeof(OrderScreen), "Filtered"), null, new HarmonyMethod(typeof(OrderFilters), nameof(OrderFilters.AfterFiltered)));
             fit = AccessTools.Method(typeof(OrderScreen), "FitTabs"); orderTabs = AccessTools.FieldRefAccess<OrderScreen, VisualElement>("tabs");
             After(typeof(OrderScreen), nameof(OrderScreen.ShowUpgrades), nameof(AfterShow));
             After(typeof(OrderScreen), "Url", nameof(AfterUrl));
@@ -80,12 +83,28 @@ namespace CustomItems
         private static void Closed() => On = false;
 
         /// From the editor to the page an item is on.
-        public static void Leave(HsScreen from, IUiNavigator nav, string tab) { HsSfx.Tab(); Show(tab); if (On) nav.Close(from.Id); }
+        public static void Leave(HsScreen from, IUiNavigator nav, string tab)
+        {
+            bool surf = tab == Rooms && ModConfig.ShowSurfacesInInterior.Value;
+            HsSfx.Tab(); Show(tab); if (On || surf) nav.Close(from.Id);
+        }
 
         /// Turns to one of the tab's pages.
         public static void Show(string tab)
         {
             IUiNavigator nav = UiHub.Nav;
+            if (tab == Rooms && ModConfig.ShowSurfacesInInterior.Value)
+            {
+                // custom walls and floors live in the game's own Interior app
+                if (DepthHub.Pc == null) { HsSfx.Error(); return; }
+                On = false; sales = false;
+                PcApps.Opened("interior");
+                foreach (UiScreen s in new[] { UiScreen.OrderPc, Furniture, Capsules }) if (nav.IsOpen(s)) nav.Close(s);
+                Live.Sync();
+                DepthHub.PcTab = "interior"; DepthHub.PcSection = null;
+                nav.Open(Furniture);
+                return;
+            }
             if (tab == Toys && (GachaHub.Pc == null || !GachaHub.InstallOn(nav)) || (tab == Decor || tab == Rooms || tab == Sold) && DepthHub.Pc == null) { HsSfx.Error(); return; }
             On = true; sales = tab == Sold;
             PcApps.Opened(App);
@@ -121,13 +140,57 @@ namespace CustomItems
         private static string IdOf(IOffer o) => (o as GameUiModels.Offer)?.Id;
         private static string Sorry(string title, int day) => title + ": sold from day " + day;
 
+        private static AccessTools.FieldRef<GameUiModels.OrderModel, List<IOffer>> offersField;
+
         private static void BeforeOffers(GameUiModels.OrderModel __instance, out List<CatalogueItem> __state)
         {
             List<CatalogueItem> all = ShopGame.Instance?.state?.catalogue?.Items;
             __state = all == null ? null : Live.Waiting.Where(i => !all.Contains(i)).ToList();
             if (all != null) all.AddRange(__state);
         }
-        private static void AfterOffers(string distributorId, ref IReadOnlyList<IOffer> __result) { if (distributorId == Goods && Packs.Chosen.Length > 0) __result = __result.Where(o => Packs.Shows(IdOf(o))).ToList(); }
+        private static void AfterOffers(GameUiModels.OrderModel __instance, string distributorId, ref IReadOnlyList<IOffer> __result)
+        {
+            if (string.IsNullOrEmpty(distributorId)) return;
+            if (distributorId == Goods)
+            {
+                if (Packs.Chosen.Length > 0) __result = __result.Where(o => Packs.Shows(IdOf(o))).ToList();
+                return;
+            }
+            if (!ModConfig.MergeItemsInBaseTabs.Value) return;
+            GameState st = ShopGame.Instance?.state;
+            if (st == null || !Distributors.Open(distributorId, st.shopLevel)) return;
+            List<IOffer> all = offersField(__instance);
+            if (all == null) return;
+            var extra = new List<IOffer>();
+            foreach (IOffer o in all)
+            {
+                string id = IdOf(o);
+                if (!Mine(id) || __result.Contains(o)) continue;
+                CatalogueItem item = st.Item(id);
+                if (item != null && BaseOf(item) == distributorId) extra.Add(o);
+            }
+            if (extra.Count > 0) __result = __result.Concat(extra).ToList();
+        }
+        private static string BaseOf(CatalogueItem i)
+        {
+            if (i == null) return "nekomata";
+            if (i.format == ProductFormat.TcgPack || i.format == ProductFormat.TcgBox || i.format == ProductFormat.TcgSingle) return "nekomata";
+            if (i.limited) return "ura_route";
+            switch (i.format)
+            {
+                case ProductFormat.Figure:
+                case ProductFormat.Dakimakura:
+                case ProductFormat.Tapestry:
+                case ProductFormat.FigureLoose:
+                case ProductFormat.DakimakuraPack:
+                    return "kurofune";
+                case ProductFormat.Dvd:
+                case ProductFormat.Game:
+                    return i.heat < 3 ? "nekomata" : "sanji_direct";
+                default:
+                    return "nekomata";
+            }
+        }
         private static void OffersDone(List<CatalogueItem> __state)
         {
             List<CatalogueItem> all = ShopGame.Instance?.state?.catalogue?.Items;
@@ -178,6 +241,7 @@ namespace CustomItems
 
         private static void AfterDistributors(ref IReadOnlyList<Distributor> __result)
         {
+            if (!ModConfig.ShowCustomTab.Value && !On) return;
             __result = __result.Append(new Distributor { Id = Goods, Name = LocText.Of("Custom", "カスタム"), Blurb = LocText.Empty, Unlocked = true, LockedReason = LocText.Empty }).ToList();
         }
 
@@ -216,9 +280,60 @@ namespace CustomItems
             return true;
         }
 
+        private static void RefreshDepth(DepthPcScreen s) => AccessTools.Method(typeof(DepthPcScreen), "Refresh").Invoke(s, new object[] { false });
+        private static void RefreshGacha(GachaPcScreen s) => AccessTools.Method(typeof(GachaPcScreen), "Refresh").Invoke(s, null);
+
+        private static Label ListToggle(string text, bool on, Action<bool> changed)
+        {
+            Label label = UiKit.Chip(text, on);
+            label.RegisterCallback<ClickEvent>(e =>
+            {
+                e.StopPropagation();
+                HsSfx.Tab();
+                bool now = !label.ClassListContains("chip--on");
+                label.EnableInClassList("chip--on", now);
+                changed(now);
+            });
+            return label;
+        }
+
+        private static void InjectListToggles(HsScreen screen, string name, bool decor, Action refresh)
+        {
+            VisualElement main = screen.Root?.Q("body")?.Q(null, "dp-main");
+            if (main == null) return;
+            main.Q(name)?.RemoveFromHierarchy();
+            VisualElement row = UiKit.Div("row");
+            row.name = name;
+            row.style.alignItems = Align.Center;
+            row.style.marginTop = 6;
+            row.style.marginBottom = 10;
+            row.Add(ListToggle(LocText.Pick("Vanilla", "通常"), decor ? decorVanilla : gachaVanilla, v =>
+            {
+                if (decor) decorVanilla = v; else gachaVanilla = v;
+                screen.Root.schedule.Execute(refresh);
+            }));
+            row.Add(ListToggle(LocText.Pick("Custom", "カスタム"), decor ? decorCustom : gachaCustom, v =>
+            {
+                if (decor) decorCustom = v; else gachaCustom = v;
+                screen.Root.schedule.Execute(refresh);
+            }));
+            int at = main.childCount;
+            for (int i = 0; i < main.childCount; i++)
+            {
+                VisualElement c = main[i];
+                if (c is ScrollView || c.Q(null, "dp-grid") != null) { at = i; break; }
+            }
+            main.Insert(at, row);
+        }
+
         private static void AfterFurniture(DepthPcScreen __instance)
         {
-            if (!On) return;
+            if (!On)
+            {
+                if (ModConfig.ShowDecorInFurniture.Value && furnitureTab(__instance) == "furniture" && section(__instance) == "decor")
+                    InjectListToggles(__instance, "custom-decor-toggles", true, () => RefreshDepth(__instance));
+                return;
+            }
             bool rooms = furnitureTab(__instance) == "interior";
             Sales.Show(__instance.Root.Q("body"), __instance.Root.Q("footer"), sales && !rooms);
             VisualElement sections = __instance.Root.Q("body")?.Q(null, "dp-chips");
@@ -247,13 +362,14 @@ namespace CustomItems
             row.style.flexShrink = 0; row.style.marginTop = 8; row.style.marginBottom = 0; row.style.marginLeft = row.style.marginRight = 13;
             foreach (var t in tabs)
             {
+                if (t.id == Rooms && ModConfig.ShowSurfacesInInterior.Value) continue;
                 VisualElement tab = UiKit.Div("dp-tab");
                 tab.Add(UiKit.L(LocText.Pick(t.en, t.ja), "dp-tab__name", "f-bold"));
                 tab.EnableInClassList("dp-tab--on", t.id == current);
                 if (t.id != current) tab.RegisterCallback<ClickEvent>(_ => { HsSfx.Tab(); Show(t.id); });
                 row.Add(tab);
             }
-            if (current != Sold) Packs.Button(row, () => Again(current));
+            if (current != Sold && current != Goods) Packs.Button(row, () => Again(current));
             address.parent.Insert(address.parent.IndexOf(address) + 1, row);
         }
         /// The open page once more, after another pack was chosen.
@@ -369,22 +485,45 @@ namespace CustomItems
             to.Add(l);
         }
 
+        private static bool decorVanilla = true, decorCustom = true, gachaVanilla = true, gachaCustom = true;
+
         private static void AfterInSection(DepthPcScreen __instance, FurnitureOffer o, ref bool __result)
         {
             bool mine = Mine(o.Id);
-            if (On) __result = mine && !Live.Gone(o.Id) && Packs.Shows(o.Id); else if (mine) __result = false;
+            if (On) { __result = mine && !Live.Gone(o.Id) && Packs.Shows(o.Id); return; }
+            if (section(__instance) == "decor" && ModConfig.ShowDecorInFurniture.Value)
+            {
+                if (mine) __result = decorCustom && !Live.Gone(o.Id);
+                else __result = __result && decorVanilla;
+                return;
+            }
+            if (mine) __result = false;
         }
 
         // ---- capsule toys
 
-        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id) && (!On || Packs.Shows(r.Id)))
+        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result)
+        {
+            __result = __result.Where(r =>
+            {
+                bool mine = Mine(r.Id);
+                if (On) return mine && !Live.Gone(r.Id) && Packs.Shows(r.Id);
+                if (mine) return ModConfig.ShowCapsulesInGacha.Value && gachaCustom && !Live.Gone(r.Id);
+                return !ModConfig.ShowCapsulesInGacha.Value || gachaVanilla;
+            })
             .Select(r => { int day = Live.Early(r.Id); if (day > 0) { r.Locked = true; r.LockedReason = Live.Reason(day); } return r; }).OrderBy(r => r.Locked).ToList();
+        }
 
         private static void BeforeCapsules(GachaPcScreen __instance) { if (On) __instance.Tab = "series"; else Undress(__instance.Root); }
 
         private static void AfterCapsules(GachaPcScreen __instance)
         {
-            if (!On) return;
+            if (!On)
+            {
+                if (ModConfig.ShowCapsulesInGacha.Value && __instance.Tab == "series")
+                    InjectListToggles(__instance, "custom-gacha-toggles", false, () => RefreshGacha(__instance));
+                return;
+            }
             Label seller = __instance.Root.Q<Label>("subtitle");
             if (seller != null) seller.text = "";
             if (!((IGachaPcModel)AccessTools.Property(typeof(GachaPcScreen), "M").GetValue(__instance)).Series.Any()) Empty(__instance);

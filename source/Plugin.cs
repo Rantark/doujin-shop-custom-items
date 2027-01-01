@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -30,6 +31,7 @@ namespace CustomItems
         private void Awake()
         {
             Log = Logger;
+            ModConfig.Bind(Config);
             ItemsDir = Path.Combine(Path.GetDirectoryName(Info.Location), "Items");
             Directory.CreateDirectory(ItemsDir);
             ItemMaker.ItemFolders.Root = ItemsDir;
@@ -41,6 +43,7 @@ namespace CustomItems
             catch (Exception ex) { Log.LogError("Decorations are off, this version of the game loads its furniture differently: " + ex.Message); }
             Extra("Floors and wallpapers", Surface.Patch);
             Extra("Names in other languages and price stickers", Titles.Patch);
+            Extra("The loading screen line", LoadText.Patch);
             Extra("Pictures across two pages", Book.Patch);
             Extra("Smaller copies of large pages", Art.Patch);
             Extra("Capsule toys", GachaSeries.Patch);
@@ -83,19 +86,71 @@ namespace CustomItems
         private static void Ready()
         {
             if (items != null) return;
+            BeginReady();
+            while (readyAt < pending.Count) OneReady();
+            EndReady();
+        }
+
+        private static readonly List<string> pending = new List<string>();
+        private static int readyAt, readyRead;
+        private static Stopwatch readyClock;
+        private static bool announce;
+
+        internal static bool NeedsReady => items == null;
+
+        private static void BeginReady()
+        {
             items = new List<Item>();
-            Stopwatch clock = Stopwatch.StartNew();
-            int read = 0;
-            foreach (string dir in ItemMaker.ItemFolders.All())
-            {
-                if (Off(dir)) continue;
-                // one bad item never stops the others
-                try { object it = Read(dir); Place(it); Live.Own(it, dir); read++; }
-                catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
-                Live.Seen(dir);
-            }
+            pending.Clear();
+            foreach (string dir in ItemMaker.ItemFolders.All()) if (!Off(dir)) pending.Add(dir);
+            readyAt = readyRead = 0;
+            readyClock = Stopwatch.StartNew();
+            int cached = 0;
+            try { if (Directory.Exists(Kept.Folder)) cached = Directory.GetFiles(Kept.Folder, "*.tex").Length; }
+            catch { }
+            announce = cached < pending.Count;
+        }
+
+        private static void OneReady()
+        {
+            string dir = pending[readyAt++];
+            // one bad item never stops the others
+            try { object it = Read(dir); Place(it); Live.Own(it, dir); readyRead++; }
+            catch (Exception ex) { Log.LogError(Path.GetFileName(dir) + " was not loaded: " + ex.Message); }
+            Live.Seen(dir);
+        }
+
+        private static void EndReady()
+        {
             Kept.Clean();
-            Log.LogInfo($"{read} item(s) read in {clock.ElapsedMilliseconds} ms, with {Kept.Found} finished set(s) of textures from before and {Kept.Made} new");
+            Log.LogInfo($"{readyRead} item(s) read in {readyClock.ElapsedMilliseconds} ms, with {Kept.Found} finished set(s) of textures from before and {Kept.Made} new");
+        }
+
+        /// Builds the folders over a few frames under the loading screen, so the progress line can be seen.
+        internal static IEnumerator ReadyUnderLoader()
+        {
+            if (items != null) yield break;
+            Hshop.Build.HsBootLoader.Show();
+            Hshop.Build.HsBootLoader.Booting = true;
+            BeginReady();
+            if (announce) Hshop.Build.HsBootLoader.Note = $"Building your Mods, next launch will be faster (0/{pending.Count})";
+            Stopwatch slice = Stopwatch.StartNew();
+            while (readyAt < pending.Count)
+            {
+                OneReady();
+                if (announce)
+                {
+                    Hshop.Build.HsBootLoader.Note = $"Building your Mods, next launch will be faster ({readyAt}/{pending.Count})";
+                    Hshop.Build.HsBootLoader.Progress = Mathf.Max(Hshop.Build.HsBootLoader.Progress, Mathf.Lerp(0.01f, 0.05f, (float)readyAt / Mathf.Max(1, pending.Count)));
+                }
+                if (slice.ElapsedMilliseconds >= 30)
+                {
+                    yield return null;
+                    slice.Restart();
+                }
+            }
+            EndReady();
+            if (announce) Hshop.Build.HsBootLoader.Note = "";
         }
 
         internal static bool Off(string dir) => ItemMaker.ItemFolders.Off(dir);
