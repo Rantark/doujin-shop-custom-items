@@ -26,7 +26,7 @@ namespace ItemMaker
         private readonly TextBlock title, empty, hint, error;
         private readonly WrapPanel tiles = new WrapPanel();
         private readonly StackPanel form = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
-        private readonly CheckBox finished, packsOnly;
+        private readonly CheckBox finished;
         private readonly Button add;
         private bool Cards => item().Format.Id == Sets.Cards;
 
@@ -58,9 +58,6 @@ namespace ItemMaker
             finished = new CheckBox { Margin = new Thickness(0, 12, 0, 0), Content = "My pictures are finished cards, so don't add a frame" };
             finished.Click += (s, e) => { item().Finished = finished.IsChecked == true; Changed(); Refresh(); };
             Children.Add(finished);
-            packsOnly = new CheckBox { Margin = new Thickness(0, 10, 0, 0), Content = "Sell single packs only, without the booster box" };
-            packsOnly.Click += (s, e) => { item().NoBox = packsOnly.IsChecked == true; Changed(); Refresh(); };
-            Children.Add(packsOnly);
             Children.Add(form);
         }
 
@@ -81,7 +78,7 @@ namespace ItemMaker
                 {
                     bool shape = !Cards && item().Kind == "minifig" && Shape3D.IsModel(f);
                     if (!shape && !Pic.IsPicture(f)) continue;
-                    Entry n = item().Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : Pic.Load(f), Nice(name));
+                    Entry n = item().Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : PictureUse.Entry(item()).Fit(Pic.Load(f)), Nice(name));
                     if (shape)
                         try { SetShape(n, f); } catch { item().Entries.Remove(n); throw; }
                     first = first ?? n;
@@ -89,8 +86,9 @@ namespace ItemMaker
                 catch (Exception ex) { failed.Add(ex.Message); }
             }
             if (first != null) { Current = first; Error(null); Changed(); Refresh(); Selected(); }
+            string told = PictureUse.Told(item().Entries.Select(x => x.Own));
             if (failed.Count > 0) Say("Left out: " + string.Join(" ", failed), false);
-            else if (first == null) Say("There were no pictures in that.", false);
+            else if (first == null) Say("There were no pictures in that.", false); else if (told != null) Say(told, true);
         }
 
         /// A first name from the file name; numbers and camera names are no names.
@@ -118,8 +116,6 @@ namespace ItemMaker
             empty.Visibility = it.Entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             finished.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
             finished.IsChecked = it.Finished;
-            packsOnly.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
-            packsOnly.IsChecked = it.NoBox;
             hint.Text = cards ? (it.Finished ? "Best size: 756 x 1056. PNG or JPG." : "Any picture works, the middle of it is shown. The frame, name and numbers are drawn for you.") + " A pack holds 5 cards, so a set needs at least 5."
                 : it.Kind == "badge" ? "The middle of each picture is printed on a round badge. The game's own series have 6 prizes."
                 : it.Kind == "minifig" ? "A prize with a 3D model becomes a small figure, one with only a picture an acrylic stand. The game's own series have 6 prizes."
@@ -184,7 +180,7 @@ namespace ItemMaker
             if (e.Own != null && !PictureUse.Entry(item()).Cut) Act("Crop", "Choose which part of this picture shows", () => Crop(e));
             if (e.Own != null) Act("Add text", "Put text on this picture", () => Edit(e));
             if (e.Own != null && PictureUse.Entry(item()).Cut) Act("Remove background", "Remove the background of this picture", () => Cut(e));
-            Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = Pic.Load(f)));
+            Act(e.Own == null ? "Add picture" : "Replace picture", "Choose another picture for this " + one, () => Choose("Choose a picture", MainWindow.PictureFilter, f => e.Art = e.Own = PictureUse.Entry(item()).Fit(Pic.Load(f))));
             DockPanel.SetDock(acts, Dock.Right);
             head.Children.Add(acts);
             head.Children.Add(new TextBlock { Text = (cards ? "Card " : "Prize ") + e.No, FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
@@ -225,7 +221,7 @@ namespace ItemMaker
         {
             var d = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter };
             if (d.ShowDialog() != true) return;
-            try { set(d.FileName); Changed(); Refresh(); Selected(); }
+            try { set(d.FileName); Changed(); Refresh(); Selected(); if (PictureUse.Told(item().Entries.Select(x => x.Own)) is string t) Say(t, true); }
             catch (Exception ex) { Say(ex.Message, false); }
         }
 

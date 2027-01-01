@@ -27,7 +27,7 @@ For **capsule toys** and **card sets**, add all the pictures in one go. The mach
 - **Available from day** makes an item wait: until that day of your save, the store shows it as locked with the day it comes, and customers do not ask for it. Left empty, it is sold from the first day. It works for every type of item.
 - On the shelf, an item's price tag starts at its list price and follows when you change the list price. A price you set yourself with the price gun stays until then. The labels on storage racks show the new name and picture as soon as you save.
 - If you leave the app without saving, your changes wait there until you quit the game.
-- Ctrl+S saves, Ctrl+N starts a new item.
+- Ctrl+S saves, Ctrl+N starts a new item in the pack of the item on screen.
 
 `Custom Item Maker.exe` in the game folder is the same editor as a Windows program, if you took a download that has it. Use whichever you like, both work on the same `Items` folder.
 There you can also drop files onto the window. What you save there while the game runs is loaded when you next press the **Custom** tab.
@@ -107,12 +107,44 @@ Titles and sound effects can be made of fire, ice, candy, gold, neon and more. I
 
 For a manga, somebody should look the same on every page. Save them once under **Characters**, with a name, what they look like and a picture. Then click them for every picture they are in, and only describe what happens. You can choose up to three at a time.
 
-- **What they look like does the work.** Name everything that must never change: hair, eyes, clothes, colours. The picture is for you, to recognise them; the model does not see it. Small details can still differ from picture to picture, so make a few and pick the best.
+- **What they look like does the work.** There is a box each for who they are, hair, eyes and face, body and clothes. Name everything that must never change. The picture is for you, to recognise them; the models in the list do not see it. A workflow of your own can follow it, see [Let your workflow follow a picture](#let-your-workflow-follow-a-picture). Small details can still differ from picture to picture, so make a few and pick the best.
 - With two or three people in one picture, models sometimes mix up their looks. Drawing them in separate panels is safer.
 
 A place is saved under **Scene** in the same way. Here the picture counts: new pictures start from it, so the room stays the same. **Closely** keeps the place exactly and makes people small in it, which suits a first panel. **Loosely** gives people more room. **Choose the part** picks the piece of the scene that shows, so that not every panel has the same view. A picture without people works best.
 
-Characters and scenes stay in `Characters` and `Scenes` in the mod's folder, only on your computer. They are never part of an item or an export.
+### Characters and series
+
+**Characters and series**, at the bottom left in both editors, is the place to look after your characters and scenes without making an item. It works without ComfyUI too; only **Make a picture** needs it.
+
+- **Characters** can have other outfits, for example a uniform or winter clothes. An outfit takes the place of the usual clothes, so keep clothes out of the other boxes. The picture maker then asks what they wear. There is also room for their personality and story, which is only for you.
+- **Make a picture** draws a character or a scene from what you wrote. Pick the one you like, and it becomes their picture. For a character, choose **Portrait** or **Full body**; full body makes a taller picture.
+- **Make a sheet** draws a character from the front, the side and the back in one wide picture and keeps it with them. Models do not always get all three views right, so make a few. You can also choose a sheet you already have.
+- A **series** keeps together what belongs to one story: its characters, its scenes, its style, and what it is about. A character can be in several series, or in none.
+- In the picture maker, choose the **Series**. It then shows only the characters and scenes of that series and chooses its style. Characters and scenes you make there join the series. It stays chosen until you change it.
+
+A saved series also makes new items:
+
+- **Next volume** opens a new item after the last volume. It counts the number in the title up and takes over the type, circle, rating, tags, prices and folder. Without a volume yet, the button says **First volume**.
+- **Volumes and products** lists every item that has the name of the series in its **Series** box. Click one to open it. If you rename the series, its older items stay in the list.
+- On a character, there are buttons for a poster, cutout, keychain, tapestry, dakimakura, clear file, mouse pad, boxed figure and floor sticker. Each opens a new item with the name filled in and the character already chosen for its picture. Nothing is kept until you save the item.
+
+In the picture maker, **Copy the whole description** copies everything the model is told: your words, the characters, the scene and the style.
+
+Characters from earlier versions are still there. Everything about how they look is in **Anything else**; move the clothes to **Usual clothes** before you add outfits.
+
+All of this stays in `Characters`, `Scenes` and `Series` in the mod's folder, only on your computer. It is never part of an item or an export. It only leaves your computer when you share a series yourself:
+
+### Share a series
+
+Open the series under **Characters and series** and press **Save as a file** at the bottom. You get one zip file with the series, its characters with their outfits and sheets, its scenes, all their pictures, and its style. Send it to anyone who has the mod.
+
+- To add one from somebody else, press **Open a series file**. You see everything in it first, and nothing is added until you press **Add series**.
+- If you already use a name from the file for somebody else, choose **Use mine** or **Keep both**. Your own characters and scenes are never replaced. If you have a series with the same name, it gets the new ones.
+- What it is about, and the personality and story of the characters, stay out unless you tick the box.
+- ComfyUI writes its workflow into the pictures it makes. That is taken out of the pictures in the file.
+- A LoRA is not included. The editor tells you its name, so that others can get it themselves.
+- Items are not in the file. Share them with [Export](#share-items-and-add-items-from-others).
+- Only share characters and pictures you are allowed to share.
 
 ### Use your own models
 
@@ -128,6 +160,18 @@ The list shows the Stable Diffusion 1.5, SDXL (also Illustrious, NoobAI and Pony
 | `birefnet.safetensors` (removes backgrounds) | `background_removal` |
 | `anima-lllite-depth-1.safetensors` (poses with Anima) | `model_patches` |
 | `diffusers_xl_depth_full.safetensors`, or another depth ControlNet for SDXL (poses) | `controlnet` |
+
+### Let your workflow follow a picture
+
+Some models can draw a person from a picture. If you have such a workflow in ComfyUI, the editors can put the picture of your character into it:
+
+1. In ComfyUI, double-click the title of the **Load Image** node that takes the person, and name it `Character`. Name it `Sheet` to get the character sheet instead.
+2. Write `%prompt%` where the description goes, and save it with **Export (API)**.
+3. Choose the file under "Your own workflow", then choose a character who has a picture.
+
+- For two or three people, name the nodes `Character 1`, `Character 2` and `Character 3`, in the order you click them. If you choose fewer people, the last one is used again.
+- Without a sheet, `Sheet` gets the picture, and the other way round.
+- Such a workflow always needs a character with a picture. Keep another one for everything else.
 
 ### If it does not work
 
@@ -206,22 +250,47 @@ The songs are in the `Music` folder of the mod. They stay on your PC and are nev
 
 ## Share items, and add items from others
 
-**Export**, in both editors, packs one or more items into a zip file that you can upload or send. Tick what should go in and choose where to save it.
+**Export**, in both editors, puts packs into a zip file that you can upload or send. Tick the packs, or single items, and choose where to save the file.
+Every pack stays in its own folder. Single items lie in a folder called `Other` in the zip, and are single items again for whoever imports them. **Increment version** raises the version of the packs, for example from 1.0.0 to 1.1.0, in the zip and in your own `pack.json`. The zip is laid out like the game's folder (`BepInEx/plugins/CustomItems/Items/<pack>/`), so others can import it or unzip it right into the game.
 Your editable text and uncropped pictures stay out unless you tick the box for them. Only share pictures and models you are allowed to share.
 
-**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see what was found and choose what to add. The new items are under **Custom** at once.
+**Import** adds items from a zip file or from a folder. A folder is searched with everything in it. You see the packs and single items that were found and choose what to add. The new items are under **Custom** at once.
 
-- Several items stay together in a folder with the name of the pack.
+- A pack stays together in its own folder. When you already have that pack, new items go into the same folder. Several items without a pack become a pack with the name of the zip.
 - If you already have an item with the same ID, you choose: leave yours, replace it (the old one goes to the Recycle Bin), or keep both.
 - **Items made with another program** are read as well as possible: a JSON file per item, or one with a list of items, that gives a title and names a picture. If something is missing, such as the type or the rating, the list says what was assumed. Check those items after adding them.
 - Folders with only pictures are found too. They become manga, and are only added when you tick them.
 - Capsule toys and card sets can only be imported when they were made for this mod.
 - Only pictures, 3D models and item details are read. Programs and other files in a pack are ignored.
-- Without the editor: unzip a pack made with Export into the `Items` folder.
+- Without the editor: unzip a pack made with Export into the game's folder, where `DoujinShopSimulator.exe` is. Packs made before version 1.13 go into the `Items` folder.
+
+With packs in `Items`, the **Custom** tab in the game has a **Pack** button: choose one pack, everything by one maker, or **Other** for the single items.
+
+## Packs
+
+A pack is a folder of items that belong together. Packs are optional: single items are listed under **Other**. Every folder in `Items` counts as a pack, also those you made before.
+
+- **New pack**, at the top of the item list, asks for a name, who made it, a version and, if you like, a web page where updates are. You can tick items that should go into it.
+- **New item** under a pack makes an item in that pack. **New item** under Other makes a single item.
+- The pencil beside a pack changes it, adds a folder inside it, or removes it and keeps its items.
+- **Move**, at the top of an item, puts it into another pack or folder, or under Other. You can also drag it there in the list. It stays the same item for your saves.
+
+The details are in `pack.json` in the pack's folder:
+
+```json
+{
+  "name": "My pack",
+  "author": "Your name",
+  "version": "1.0.0",
+  "url": "https://example.com/my-pack"
+}
+```
+
+`url` is optional.
 
 ## Folders and IDs
 
-- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. Press **New folder** to make one: give it a name and tick the items that belong in it. The pencil beside a folder renames it, changes what is in it, or removes it and keeps its items. You can also drag an item onto a folder. A duplicate is saved next to the first one.
+- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. To sort a large pack, press its pencil and then **Add a folder inside this pack**. A duplicate is saved next to the first one.
 - Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
 - **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
 - The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name. When you change the ID, the folder gets the new ID as its name.
@@ -237,7 +306,7 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `item.json` | yes | The item's details, see below |
 | `cover.png` | yes | The front. It is cropped to the shape of the format. For decorations and keychains it is the picture itself, not cropped |
 | `model.glb` | see text | Your own 3D model, for `figure_loose` and `prop`. Also `.vrm`, `.gltf`, `.obj`, `.stl` |
-| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a clear file or mouse pad see "Clear files and mouse pads" |
+| `back.png`, `spine.png` | no | Back and spine art. Without them they are made from the cover. For a dakimakura and a card set `spine.png` is the picture on the box. For a clear file or mouse pad see "Clear files and mouse pads" |
 | `pages/1.png, 2.png, ...` | no | Sample pages (manga, doujin, magazine) or screenshots (dvd, game) |
 | `pages_en/` | no | English pages, if they differ from the Japanese ones in `pages` |
 | `edit/` | no | Made by the editors: your text and the uncropped pictures. Without it the item works, but its text can no longer be changed |
@@ -279,12 +348,22 @@ Your editable text and uncropped pictures stay out unless you tick the box for t
 | `dvd` | 1000 x 1407 |
 | `game` | 1050 x 1500 |
 | `tapestry` | 1030 x 1456 |
-| `dakimakura` | 1000 x 2400, keep the subject central |
+| `dakimakura` | 1000 x 2400. The box shows its upper part, or `spine.png` (1000 x 1400) when there is one |
 | `figure` (boxed) | 1000 x 1455 |
 | `figure_loose` | 900 x 1500 |
 
 The game's own rules for ratings still apply: heat 3 needs the 2F 18+ floor, heat 4 and 5 the back room.
 A format also needs a shelf that takes it.
+
+### Large pictures
+
+You can use pictures of any size, but larger ones than the game can show do not look better.
+
+- **In the game**, a picture that is too large is made smaller when it is loaded, so it does not fill up the memory. Where the shape does not fit, covers of books, DVDs and the like also lose what would not show. The files stay as they are. This works for items from others and items made by hand too.
+- **Pictures you already have**: press **Shrink large pictures** in the editor. It lists the items with picture files that are at least a quarter larger than needed, and makes those files smaller. Nothing is cut off, the proportions stay, and small text stays as readable as the game can show it.
+- The originals are kept in a folder `.originals` inside each item, so this frees memory, but no disk space at first. **Bring back the originals** undoes it. Once you are happy with the result, **Delete the kept originals** moves them to the Recycle Bin.
+- **In the editor**, a picture you add with a side of more than 2048 pixels is made smaller, and the editor tells you the old and the new size. Covers are also cut to the shape of the item; press **Crop** to choose another part. Posters and other decorations keep their own shape. A pillow keeps 2400 pixels, and floors and wallpapers up to 4096.
+- Pages are only made smaller, nothing is cut off them.
 
 ## Clear files and mouse pads
 
@@ -422,6 +501,7 @@ pieces are dropped. Heat 2 and up only goes in 18+ areas. For a `prop`, `cover.p
 - If you delete a floor or wallpaper, the rooms that had it get the shop's own look back the next time you load. If you add it again later, you have to buy it again.
 - With the mosaic setting on, the game shows pages of heat 2+ items only if there is a `1_mosaic.png` next to `1.png`.
 - If an item does not appear, `BepInEx/LogOutput.log` says why (search for "Custom Items").
+- The first start after adding many items takes longer: their finished textures are made once and kept in `BepInEx/cache/CustomItems`, about 3.5 MB per item. You can delete that folder at any time; it is made again.
 - The source is in `source`. `build.bat` rebuilds it with the .NET SDK.
 - To run the game without mods, rename `winhttp.dll` in the game folder.
 

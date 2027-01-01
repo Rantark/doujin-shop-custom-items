@@ -37,7 +37,7 @@ namespace CustomItems.Maker
             Draw(uses, null, false, (f, at) => Try("", () =>
             {
                 PictureUse u = uses[at]; Pic whole = Pic.Load(f[0]), p = u.Crop(whole);
-                void Set(Pic q) { if (u.Side == "spine") SetPicture(q, x => Item.Spine = x, Item.Format.SpineOnRight ? -68 : 68); else if (u.Side == "back") SetPicture(q, x => Item.Back = x, 156); else SetPicture(q, x => Item.Cover = x, -24); }
+                void Set(Pic q) { if (u.Side == "spine") SetPicture(q, x => Item.Spine = x, Item.Format.SideTurn); else if (u.Side == "back") SetPicture(q, x => Item.Back = x, 156); else SetPicture(q, x => Item.Cover = x, -24); }
                 Set(p);
                 if (u.Narrower(whole)) Lay(new CropPanel(p.Edit, a => Try("", () => Set(a.Render()))));
             }), Math.Max(0, uses.FindIndex(u => u.Side == side)));
@@ -82,7 +82,7 @@ namespace CustomItems.Maker
                 Add(right);
 
                 timer = schedule.Execute(Look).Every(150);
-                if (!work.Busy) { work.People.Again(); work.Places.Again(); work.Connect(); }
+                if (!work.Busy) { if (uses[at].Of == null) work.ReadSaved(); work.Connect(); }
                 Look();
             }
 
@@ -100,11 +100,11 @@ namespace CustomItems.Maker
                 if (C == null) { work.Connect(); return; }
                 if (cutting != null) { work.Cut(uses[at], cutting.Bytes); return; }
                 if (uses[at].Words != null && C.PoseFile(Model) == null) { Status("This model cannot paint text yet. See what is missing on the left.", true); return; }
-                if ((uses[at].Words != null ? uses[at].Look : text).Trim().Length == 0) { Status(uses[at].Words != null ? "Choose a look first, or describe one." : "Describe the picture first.", true); form.Q<Box>()?.Focus(); return; }
+                if ((uses[at].OwnText ? uses[at].Look : text).Trim().Length == 0) { Status(uses[at].Words != null ? "Choose a look first, or describe one." : "Describe the picture first.", true); form.Q<Box>()?.Focus(); return; }
                 if (editing != null) { Status("Save the style first, or cancel it.", true); return; }
                 if (saving != null) { Status("Save the " + savingIn.Word + " first, or cancel it.", true); return; }
                 work.Set.Save();
-                work.Draw(Model, uses[at], uses[at].Words != null ? uses[at].Look : text, clear && C.CanCut);
+                work.Draw(Model, uses[at], uses[at].OwnText ? uses[at].Look : text, clear && C.CanCut);
             }
             private void Status(string s, bool bad) { status.text = s ?? ""; status.style.color = bad ? Bad : Soft; status.Show(!string.IsNullOrEmpty(s)); }
 
@@ -196,7 +196,7 @@ namespace CustomItems.Maker
             private void Form()
             {
                 form.Clear();
-                form.Add(Text(cutting != null ? "Remove the background" : uses[at].Words != null ? "Paint this text" : many ? "Make pictures" : "Make a picture", 26, true));
+                form.Add(Text(cutting != null ? "Remove the background" : uses[at].Words != null ? "Paint this text" : uses[at].Of != null ? "Make a " + (uses[at].IsSheet ? "sheet" : "picture") + " of " + uses[at].Of.Name : many ? "Make pictures" : "Make a picture", 26, true));
                 if (C == null) { if (!work.Busy) Lost(); return; }
                 if (cutting != null)
                 {
@@ -221,11 +221,20 @@ namespace CustomItems.Maker
                 if (uses[at].Words != null) LookPart();
                 else
                 {
-                Head("What should it show?", uses.Count > 1 ? 6 : 16);
-                form.Add(Many("For example: 1girl, witch, red cloak, holding a lantern, night forest, smile", 1500, text, 104, v => text = v));
+                bool person = uses[at].Of != null && !uses[at].OfPlace && !uses[at].IsSheet;
+                if (person)
+                {
+                    VisualElement r = Row().Gap(14); form.Add(r);
+                    foreach (bool b in new[] { false, true }) { bool full = b; r.Add(new Choice(full ? "Full body" : "Portrait", () => { uses[at].Frame(full); Form(); }) { On = uses[at].Full == full }); }
+                }
+                Head("What should it show?", uses.Count > 1 || person ? 6 : 16);
+                form.Add(Many("For example: 1girl, witch, red cloak, holding a lantern, night forest, smile", 1500, uses[at].Of != null ? uses[at].Look : text, 104, v => { if (uses[at].Of != null) uses[at].Look = v; else text = v; }));
                 form.Add(sizes = Hint("").Gap(6)); Sized();
-                Tell("Short tags with commas work best." + (many ? " For different pictures, change the words and press the button again." : ""));
-                if (uses[at].Posed) SavedPart(work.People);
+                Tell(Comfy.Advice(Model, many));
+                Button whole = null; whole = Link("Copy the whole description", () => { GUIUtility.systemCopyBuffer = work.Prompt(uses[at], uses[at].OwnText ? uses[at].Look : text, clear && C.CanCut); whole.Rename("Copied"); }).Gap(2, 0, 0, -8);
+                whole.tooltip = "Your words with everything that is added: characters, scene and style"; whole.style.alignSelf = Align.FlexStart; whole.RegisterCallback<PointerLeaveEvent>(_ => whole.Rename("Copy the whole description")); form.Add(whole);
+                if (uses[at].Of is Saved self) { if (self.Looks.Length > 0) Tell("Added for you: " + self.Looks, 8); if (!uses[at].OfPlace) { Wearing(self); if (Comfy.Following(Model, new[] { self }) is string f) Tell(f); } }
+                else if (uses[at].Posed) { SeriesPart(); SavedPart(work.People); }
                 if (uses[at].Placed) SavedPart(work.Places);
                 Styles();
                 if (uses[at].Posed) PosePart();
@@ -281,11 +290,26 @@ namespace CustomItems.Maker
             private Saved saving, savedAs; private SavedList savingIn; private string savedError;
             internal void Choose(SavedList list, Saved s, bool on) { savedError = null; try { list.Choose(s, on); } catch (Exception ex) { savedError = ex.Message; savingIn = list; } Form(); }
             private static Texture2D Shown(Saved s) { try { return s.Shown?.Image.Texture; } catch (Exception) { return null; } }
+            /// Narrows the characters and scenes down to those of one series.
+            private void SeriesPart()
+            {
+                if (work.Series.All.Count == 0) return;
+                Head("Series", 14); var all = new List<Saved> { null }; all.AddRange(work.Series.All);
+                Menu(form, work.Story, all, s => s == null ? "All characters and scenes" : s.Name, Of);
+            }
+            internal void Of(Saved series) { work.Choose(series); saving = null; Form(); }
+            /// Which of their clothes somebody has on.
+            private void Wearing(Saved s)
+            {
+                if (s.Outfits.Count == 0) return;
+                Head(s.Name + " wears", 8); VisualElement r = Row(true); form.Add(r);
+                for (int i = -1; i < s.Outfits.Count; i++) { int n = i; r.Add(new Choice(n < 0 ? "Usual clothes" : s.Outfits[n].Name, () => { s.Wear = n; Form(); }) { On = s.Wear == n, tooltip = n < 0 ? s["clothes"] : s.Outfits[n].Words }); }
+            }
             private void SavedPart(SavedList list)
             {
                 bool places = list.Places; Head(places ? "Scene" : "Characters", 14);
                 if (saving != null && savingIn == list) { EditSaved(); return; }
-                List<Saved> all = list.All;
+                List<Saved> all = work.For(list);
                 if (all.Count > 0)
                 {
                     ScrollView v = Scroll(); v.style.flexGrow = 0; v.style.maxHeight = 250; VisualElement tiles = v.contentContainer; tiles.style.flexDirection = FlexDirection.Row; tiles.style.flexWrap = Wrap.Wrap;
@@ -294,10 +318,11 @@ namespace CustomItems.Maker
                         Saved s = x; float w = places ? 112 : 76, h = places ? 70 : 88; VisualElement face = Col().Size(w, h).Round(4).Back(Panel); face.style.justifyContent = Justify.Center; face.style.alignItems = Align.Center;
                         if (Shown(s) is Texture2D t) { face.Picture(t); if (!places) face.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Top); } else face.Add(Text("No picture", 12, false, Soft, false));
                         Label name = Text(s.Name, 13, true, null, false).Gap(3); name.style.maxWidth = w; VisualElement one = Col().Put(face, name); one.style.alignItems = Align.Center; one.style.width = w;
-                        Button b = Tap(() => Choose(list, s, !list.Chosen.Contains(s)), one).Pad(4, 4).Gap(0, 6, 6).Border(2.5f, list.Chosen.Contains(s) ? Berry : None).Round(8); b.tooltip = s.Words.Length > 0 ? s.Words : s.Name; tiles.Add(b);
+                        Button b = Tap(() => Choose(list, s, !list.Chosen.Contains(s)), one).Pad(4, 4).Gap(0, 6, 6).Border(2.5f, list.Chosen.Contains(s) ? Berry : None).Round(8); b.tooltip = s.Looks.Length > 0 ? s.Looks : s.Name; tiles.Add(b);
                     }
                     form.Add(v);
                 }
+                else if (list.All.Count > 0) Tell("\u201C" + work.Story.Name + "\u201D has no " + (places ? "scenes" : "characters") + " yet. New ones go into it.", 0);
                 else Tell(places ? "Save a place once, and use it as the background of many pictures." : "Save how somebody looks once, and they look the same in every picture you choose them for.", 0);
                 if (savedError != null && savingIn == list) { Label wrong = Error(); form.Add(wrong); Fail(wrong, savedError); }
                 Saved now = places ? list.Chosen.FirstOrDefault() : null;
@@ -312,6 +337,8 @@ namespace CustomItems.Maker
                     }
                 }
                 else if (list.Chosen.Count > 0 && !places) Tell(list.Chosen.Count > 1 ? "Their looks are added to your description. Models sometimes mix up the looks of two people." : "The look is added to your description, so only write what happens.");
+                if (!places && Comfy.Following(Model, list.Chosen) is string f) Tell(f, 4);
+                if (!places) foreach (Saved x in list.Chosen) Wearing(x);
                 VisualElement r = Row(true).Gap(8); form.Add(r);
                 r.Add(Small("New " + list.Word, () => Change(list, null)).Gap(0, 6, 6));
                 if (now?.Picture != null && Model.Kind != "own") r.Add(Small("Choose the part", () => { Model.Size(uses[at].Aspect, out int w, out int h); screen.Lay(new CropPanel(now.Part((double)w / h), a => { now.Zoom = a.Zoom; now.X = a.X; now.Y = a.Y; })); }).Gap(0, 6, 6));
@@ -320,25 +347,26 @@ namespace CustomItems.Maker
             internal void Change(SavedList list, Saved s) { savedAs = s; saving = s?.Copy() ?? new Saved(); savingIn = list; savedError = null; Form(); }
             internal void Give(string file)
             {
-                try { saving.Picture = Pic.Load(file).Bytes; saving = saving.Copy(); savedError = null; } catch (Exception x) { savedError = x.Message; }
+                try { saving.Picture = Pic.Load(file).Bytes; saving.Forget(); savedError = null; } catch (Exception x) { savedError = x.Message; }
                 Form();
             }
             internal Saved Saving => saving;           // for the tests, like the next one
-            internal void KeepSaved() { try { savingIn.Keep(saving, savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); }
+            internal void KeepSaved() { try { savingIn.Keep(saving, savedAs); work.Join(savingIn, saving); saving = null; savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); }
 
             private void EditSaved()
             {
                 Saved e = saving; SavedList list = savingIn; bool places = list.Places; VisualElement p = Col().Back(Panel).Round(8).Pad(12, 14); form.Add(p);
-                p.Put(Caption("Name"), new Box(places ? "For example: Old library" : "For example: Yuki", 40, v => e.Name = v) { Value = e.Name }, Caption("What " + (places ? "it looks" : "they look") + " like").Gap(12, 0, 6),
-                    Many(places ? "For example: old library, green walls, round window, wooden stairs" : "For example: 1girl, long silver hair, side braid, purple eyes, round glasses, navy coat, orange scarf", 1000, e.Words, 104, v => e.Words = v),
-                    Hint(places ? "Name what makes the place special. With a picture, a few words are enough." : "Write everything that must never change: hair, eyes, clothes, colours. The more exact, the more alike your pictures get. Leave out the pose and the place.").Gap(6), Caption("Picture").Gap(12, 0, 6));
+                p.Put(Caption("Name"), new Box(places ? "For example: Old library" : "For example: Yuki", 40, v => e.Name = v) { Value = e.Name });
+                if (places) p.Put(Caption("What it looks like").Gap(12, 0, 6), Many("For example: old library, green walls, round window, wooden stairs", 1000, e.Words, 104, v => e.Words = v));
+                else foreach (string[] b in Saved.Boxes) { string key = b[0]; p.Put(Caption(b[1]).Gap(12, 0, 6), key == "more" ? Many(b[2], 1000, e[key], 84, v => e[key] = v) : new Box(b[2], 1000, v => e[key] = v) { Value = e[key] }); }
+                p.Put(Hint(places ? "Name what makes the place special. With a picture, a few words are enough." : "Write everything that must never change. The more exact, the more alike your pictures get. Leave out the pose and the place.").Gap(6), Caption("Picture").Gap(12, 0, 6));
                 if (e.Picture != null && Shown(e) is Texture2D t) { float k = Mathf.Min(220f / t.width, 180f / t.height); VisualElement pic = Col().Size(t.width * k, t.height * k).Round(4).Gap(0, 0, 8); pic.Picture(t); p.Add(pic); }
                 p.Add(Row(true).Put(Small("Use the picked picture", () => { if (picked.Count != 1) { savedError = "Pick one picture on the right first."; Form(); } else Give(picked[0]); }).Gap(0, 6, 6), Small("Choose a picture", () => Dialogs.Choose("Choose a picture", Dialogs.Pictures, false, f => { if (!closed && saving != null) Give(f[0]); })).Gap(0, 6, 6),
-                    e.Picture != null ? Link("Remove", () => { e.Picture = null; saving = e.Copy(); Form(); }) : null));
-                p.Add(Hint(places ? "New pictures start from this one, so the room stays the same. A picture without people works best." : "For you, to recognise them. The model only reads the words.").Gap(2));
+                    e.Picture != null ? Link("Remove", () => { e.Picture = null; e.Forget(); Form(); }) : null));
+                p.Add(Hint(places ? "New pictures start from this one, so the room stays the same. A picture without people works best." : StoryDesk.FaceHint).Gap(2));
                 if (savedError != null) { Label wrong = Error(); p.Add(wrong); Fail(wrong, savedError); }
                 p.Add(Row(true).Gap(12).Put(Small("Save " + list.Word, KeepSaved).Gap(0, 6), Small("Cancel", () => { saving = null; savedError = null; Form(); }).Gap(0, 6),
-                    savedAs != null ? Link("Delete", () => Hshop.UI.HsConfirm.Show(screen.Root, "Delete from this computer?", "\u201C" + savedAs.Name + "\u201D is deleted for good. Pictures you made with it stay.", "Delete", () => { try { list.Drop(savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = "It could not be deleted: " + x.Message; } Form(); })) : null));
+                    savedAs != null ? Link("Delete", () => Hshop.UI.HsConfirm.Show(screen.Root, "Delete from this computer?", "\u201C" + savedAs.Name + "\u201D is deleted for good. Pictures you made with it stay.", "Delete", () => { try { work.Drop(list, savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = "It could not be deleted: " + x.Message; } Form(); })) : null));
             }
 
             private string poseError; private readonly Dictionary<string, Texture2D> poseShots = new Dictionary<string, Texture2D>();
@@ -432,7 +460,7 @@ namespace CustomItems.Maker
             }
 
             /// A choice from a list that opens below it.
-            private static void Menu<T>(VisualElement to, T now, IEnumerable<T> all, Func<T, string> name, Action<T> set)
+            internal static void Menu<T>(VisualElement to, T now, IEnumerable<T> all, Func<T, string> name, Action<T> set)
             {
                 VisualElement menu = Col().Back(White).Border(1.5f, Line).Round(8).Pad(4, 4).Gap(4); menu.Show(false);
                 ScrollView s = Scroll(); s.style.flexGrow = 0; s.style.maxHeight = 300; menu.Add(s);

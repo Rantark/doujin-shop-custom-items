@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using CustomItems.Shared;
 using Hshop;
@@ -19,22 +20,30 @@ namespace CustomItems
         private static ProductData model;
         private static Color32[] sheet;                                     // of the game's keychain, first row at the bottom
 
-        public static void Make(ProductData data, CatalogueItem line, Texture2D pic, GameConfig cfg)
+        public static void Make(ProductData data, CatalogueItem line, string dir, string picture, GameConfig cfg)
         {
             if (model == null) model = cfg.productCatalog.products.Find(p => p != null && p.id == "goods_key_bunny" && p.prefab != null && p.skin != null)
                 ?? cfg.productCatalog.products.Find(p => p != null && p.prefab != null && p.skin != null && p.packaging == GoodsPack.OppKeychain)
                 ?? throw new Exception("this version of the game has no keychain to take the pack from");
 
-            float k = Mathf.Min(1f, 512f / Mathf.Max(pic.width, pic.height));
-            int gw = Mathf.Max(1, Mathf.RoundToInt(pic.width * k)), gh = Mathf.Max(1, Mathf.RoundToInt(pic.height * k));
-            Charm charm = Charm.Make(Art.Alpha(pic, gw, gh), gw, gh);
-            var art = new Source(pic, charm);
+            // The charm's shape comes from how solid the picture is, which is kept along with the textures.
+            byte[] note = null, solid = null; int gw = 0, gh = 0; Charm charm = null;
+            Texture2D[] looks = Kept.Get(dir, "keychain", new[] { picture }, ref note, () =>
+            {
+                Texture2D pic = Art.Load(picture);
+                float k = Mathf.Min(1f, 512f / Mathf.Max(pic.width, pic.height));
+                gw = Mathf.Max(1, Mathf.RoundToInt(pic.width * k)); gh = Mathf.Max(1, Mathf.RoundToInt(pic.height * k));
+                charm = Charm.Make(solid = Art.Alpha(pic, gw, gh), gw, gh);
+                var art = new Source(pic, charm);
+                Object.Destroy(pic);
+                return new[] { Sheet(art, line), Picture(art, line.id) };
+            }, () => BitConverter.GetBytes(gw).Concat(BitConverter.GetBytes(gh)).Concat(solid).ToArray());
+            if (charm == null) charm = Charm.Make(note.Skip(8).ToArray(), BitConverter.ToInt32(note, 0), BitConverter.ToInt32(note, 4));
 
             data.packaging = GoodsPack.OppKeychain;
             data.prefab = Prefab(charm, line.id);
-            data.skin = Sheet(art, line);
-            data.cover = Picture(art, line.id);
-            Object.Destroy(pic);
+            data.skin = looks[0];
+            data.cover = looks[1];
             Plugin.Log.LogInfo($"{line.id}: keychain charm {charm.Width * 1000:F0} x {charm.Height * 1000:F0} mm"
                 + (charm.Solid ? ". The picture has no see-through background, so it is a plain rectangle" : "") + (charm.Dropped ? ". Parts of the picture far away from the rest were left out" : ""));
         }

@@ -22,11 +22,11 @@ namespace ItemMaker
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
 
         /// The picture cropped to a shape around its middle: the crop the game makes.
-        public static ImageBrush Crop(BitmapSource img, double aspect)
+        public static ImageBrush Crop(BitmapSource img, double aspect, double y = .5)
         {
             double a = (double)img.PixelWidth / img.PixelHeight;
             double w = a > aspect ? aspect / a : 1, h = a > aspect ? 1 : a / aspect;
-            var b = new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) / 2, w, h), Stretch = Stretch.Fill };
+            var b = new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) * y, w, h), Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality);
             b.Freeze();
             return b;
@@ -124,12 +124,13 @@ namespace ItemMaker
             AutomationProperties.SetName(remove, "Remove the " + text.ToLower()); AutomationProperties.SetName(large, "See the " + text.ToLower() + " large");
         }
 
-        public void Show(Pic pic, double width, double height)
+        /// `usual` is what the game shows while there is no picture: its upper part.
+        public void Show(Pic pic, double width, double height, Pic usual = null)
         {
             button.Width = width; button.Height = height;
-            art.Background = pic != null ? Ui.Crop(pic.Image, width / height) : null;
-            dash.Visibility = empty.Visibility = pic == null ? Visibility.Visible : Visibility.Hidden;
-            crop.Visibility = pic != null && CanCrop ? Visibility.Visible : Visibility.Collapsed;
+            art.Background = pic != null ? Ui.Crop(pic.Image, width / height) : usual != null ? Ui.Crop(usual.Image, width / height, 0) : null;
+            dash.Visibility = empty.Visibility = pic == null && usual == null ? Visibility.Visible : Visibility.Hidden;
+            crop.Visibility = (pic ?? usual) != null && CanCrop ? Visibility.Visible : Visibility.Collapsed;
             large.Visibility = remove.Visibility = pic != null ? Visibility.Visible : Visibility.Hidden;
             AutomationProperties.SetName(button, name + (pic == null ? ", empty, choose a picture" : ", choose another picture"));
         }
@@ -224,7 +225,7 @@ namespace ItemMaker
         public void Show(Item it)
         {
             Format f = it.Format;
-            tilt.Angle = Down(it);
+            tilt.Angle = Down(it); Steady(true);
             if (f.IsSet)
             {
                 model.Content = Series(it, Entry, Side);
@@ -236,6 +237,12 @@ namespace ItemMaker
             empty.Text = it.UsesShape ? "Add a 3D model to see it here" : f.Decor != null || f.Silhouette ? "Add a picture to see it here" : "Add a cover to see your item here";
             empty.Visibility = ready ? Visibility.Hidden : Visibility.Visible;
             model.Content = f.Silhouette ? (ready ? Silhouette(it, Packed) : null) : Build(it, out _);
+        }
+
+        /// Some graphics cards draw 3D in this kind of window with holes: sides are missing or in stripes. Windows can draw it without them, always the same.
+        internal void Steady(bool on)
+        {
+            if (PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource s && s.CompositionTarget != null) s.CompositionTarget.RenderMode = on ? System.Windows.Interop.RenderMode.SoftwareOnly : System.Windows.Interop.RenderMode.Default;
         }
 
         /// The shop's picture of a 3D model.

@@ -119,9 +119,17 @@ namespace CustomItems
                     }
                     if (picture != null)
                     {
-                        Texture2D t = Art.Load(picture);
-                        tints.Add(Tint(t));
-                        s.art.items.Add(new GachaConfig.ItemArt { id = item.id, tex = Art.Finish(d.kind == "badge" ? Round(t) : model != null ? t : Cut(t), item.id) });
+                        // Its colour and, for wide ones, its shape are kept along with the texture.
+                        byte[] note = null; string tint = null; float shape = 0f;
+                        Texture2D t = Kept.Get(dir, "prize" + no, new[] { picture }, ref note, () =>
+                        {
+                            Texture2D pic = Art.Load(picture); tint = Tint(pic);
+                            if (d.kind == "badge") pic = Round(pic); else if (model == null) pic = Cut(pic, out shape);
+                            return new[] { Art.Finish(pic, item.id, 1536) };
+                        }, () => BitConverter.GetBytes(shape).Concat(System.Text.Encoding.ASCII.GetBytes(tint)).ToArray())[0];
+                        shape = BitConverter.ToSingle(note, 0); if (shape > 0f) wide[t] = shape;
+                        tints.Add(System.Text.Encoding.ASCII.GetString(note, 4, note.Length - 4));
+                        s.art.items.Add(new GachaConfig.ItemArt { id = item.id, tex = t });
                     }
                     d.items.Add(item);
                 }
@@ -134,7 +142,8 @@ namespace CustomItems
             d.colors = colors != null && colors.Length > 0 ? colors : tints.Distinct().Take(4).DefaultIfEmpty("#D94C8A").ToArray();
 
             string card = Item.FindImage(dir, "header") ?? Item.FindImage(dir, "cover");
-            if (card != null) s.art.header = Art.Finish(Art.OnWhite(Art.Load(card)), id + "_header");
+            byte[] none = null;
+            if (card != null) s.art.header = Kept.Get(dir, "header", new[] { card }, ref none, () => new[] { Art.Finish(Art.OnWhite(Art.Load(card)), id + "_header", Side) })[0];
             else s.art.header = s.art.items.Select(i => i.tex).FirstOrDefault();
             return s;
         }
@@ -153,8 +162,9 @@ namespace CustomItems
 
         /// The game cuts a toy out of the picture's solid part and lets the border reach into the see-through part around it,
         /// so the picture is trimmed to what is solid and given an even margin.
-        private static Texture2D Cut(Texture2D t)
+        private static Texture2D Cut(Texture2D t, out float shape)
         {
+            shape = 0f;
             int mip = 0;
             while (mip + 1 < t.mipmapCount && Mathf.Max(t.width, t.height) >> mip > Side) mip++;
             int w = Mathf.Max(1, t.width >> mip), h = Mathf.Max(1, t.height >> mip), x0 = w, x1 = -1, y0 = h, y1 = -1;
@@ -179,7 +189,7 @@ namespace CustomItems
             var r = new Texture2D(nw, nh, TextureFormat.RGBA32, true);
             r.SetPixels32(to);
             r.Apply(true);
-            if (iw > ih * Widest) wide[r] = (float)iw / ih;
+            if (iw > ih * Widest) shape = (float)iw / ih;
             return r;
         }
 

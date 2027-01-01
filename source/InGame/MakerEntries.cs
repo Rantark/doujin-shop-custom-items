@@ -47,13 +47,14 @@ namespace CustomItems.Maker
                 {
                     bool shape = !Cards && Item.Kind == "minifig" && Shape3D.IsModel(f);
                     if (!shape && !Pic.IsPicture(f)) continue;
-                    Entry n = Item.Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : Pic.Load(f), Nice(Path.GetFileNameWithoutExtension(f)));
+                    Entry n = Item.Add(shape ? null : use != null ? use.Crop(Pic.Load(f)) : PictureUse.Entry(Item).Fit(Pic.Load(f)), Nice(Path.GetFileNameWithoutExtension(f)));
                     if (shape) try { SetShape(n, f); } catch { Item.Entries.Remove(n); throw; }
                     first = first ?? n;
                 }
                 catch (Exception ex) { failed.Add(ex.Message); }
             if (first != null) { current = first; Fail(entryError, null); Changed(); RefreshEntries(); Selected(); }
-            if (failed.Count > 0) Say("Left out: " + string.Join(" ", failed), false); else if (first == null) Say("There were no pictures in that.", false);
+            string told = PictureUse.Told(Item.Entries.Select(x => x.Own));
+            if (failed.Count > 0) Say("Left out: " + string.Join(" ", failed), false); else if (first == null) Say("There were no pictures in that.", false); else if (told != null) Say(told, true);
         }
 
         /// A first name from the file name; numbers and camera names are no names.
@@ -103,7 +104,7 @@ namespace CustomItems.Maker
                 Item.Entries.Remove(e); current = all.Count > 1 ? all[at + 1 < all.Count ? at + 1 : at - 1] : null;
                 Changed(); RefreshEntries(); Selected();
             }));
-            void Choose(string what, string filter, Action<string> set) => One(what, filter, f => Try("", () => { set(f); Changed(); RefreshEntries(); Selected(); }));
+            void Choose(string what, string filter, Action<string> set) => One(what, filter, f => Try("", () => { set(f); Changed(); RefreshEntries(); Selected(); if (PictureUse.Told(Item.Entries.Select(x => x.Own)) is string t) Say(t, true); }));
             if (!Cards && Item.Kind == "minifig")
             {
                 if (e.Shape != null) row.Add(Link("Remove model", () => { e.Shape = null; e.Art = e.Own; Changed(); RefreshEntries(); Selected(); }));
@@ -113,7 +114,7 @@ namespace CustomItems.Maker
             if (e.Own != null && !PictureUse.Entry(Item).Cut) row.Add(Small("Crop", () => CropPicture(new ArtSession(Item, "", e.Own, p => e.Art = e.Own = p, PictureUse.Entry(Item)), () => { Changed(); RefreshEntries(); Selected(); })).Gap(0, 0, 0, 6));
             if (e.Own != null) row.Add(Small("Add text", () => Edit(new ArtSession(Item, Cards ? "Card " + e.No : "Prize " + e.No, e.Own, p => e.Art = e.Own = p, PictureUse.Entry(Item)), () => { Changed(); RefreshEntries(); Selected(); })).Gap(0, 0, 0, 6));
             if (e.Own != null && PictureUse.Entry(Item).Cut) row.Add(Small("Remove background", () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, e.Own, false, (f, at) => Try("", () => { e.Art = e.Own = Pic.Load(f[0]); Changed(); RefreshEntries(); Selected(); }))).Gap(0, 0, 0, 6));
-            row.Add(Small(e.Own == null ? "Add picture" : "Replace picture", () => Choose("Choose a picture for this " + one, Dialogs.Pictures, f => e.Art = e.Own = Pic.Load(f))).Gap(0, 0, 0, 6));
+            row.Add(Small(e.Own == null ? "Add picture" : "Replace picture", () => Choose("Choose a picture for this " + one, Dialogs.Pictures, f => e.Art = e.Own = PictureUse.Entry(Item).Fit(Pic.Load(f)))).Gap(0, 0, 0, 6));
             entryForm.Add(row);
 
             Box B(string hint, string text, Action<string> set, int max = 60) => new Box(hint, max, v => { set(v.Trim()); Changed(); Relabel(); }) { Value = text };

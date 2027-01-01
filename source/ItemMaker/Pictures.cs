@@ -82,12 +82,12 @@ namespace ItemMaker
             DragOver += (s, e) => { e.Effects = Droppable && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
             Drop += (s, e) => { if (Droppable && e.Data.GetData(DataFormats.FileDrop) is string[] f && f.Length > 0) AddPose(f[0]); };
 
-            if (Use.Words != null) text = Use.Look;
+            if (Use.OwnText) text = Use.Look;
             timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
             timer.Tick += (s, e) => Look();
             timer.Start();
-            Closed += (s, e) => { timer.Stop(); if (Use.Words == null) lastText = text; else Use.Look = text; work.Set.Save(); if (work.Busy && !work.Fetching) work.Stop(); };
-            if (!work.Busy) { work.People.Again(); work.Places.Again(); }
+            Closed += (s, e) => { timer.Stop(); if (!Use.OwnText) lastText = text; else Use.Look = text; work.Set.Save(); if (work.Busy && !work.Fetching) work.Stop(); };
+            if (!work.Busy && Use.Of == null) work.ReadSaved();
             if (work.Comfy == null || !work.Busy) work.Connect();
             Look();
         }
@@ -100,7 +100,7 @@ namespace ItemMaker
             if (text.Trim().Length == 0) { Status(Use.Words != null ? "Choose a look first, or describe one." : "Describe the picture first.", true); (form.Children.OfType<TextBox>().FirstOrDefault())?.Focus(); return; }
             if (editing != null) { Status("Save the style first, or cancel it.", true); return; }
             if (saving != null) { Status("Save the " + savingIn.Word + " first, or cancel it.", true); return; }
-            work.Set.Save(); if (Use.Words == null) lastText = text; else Use.Look = text;
+            work.Set.Save(); if (!Use.OwnText) lastText = text; else Use.Look = text;
             work.Draw(Model, Use, text, clear && C.CanCut);
         }
 
@@ -208,10 +208,14 @@ namespace ItemMaker
         }
         private static void Web(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception) { } }
 
+        private TextBlock advice, follow;
+        private void Followed() { if (follow == null) return; follow.Text = Comfy.Following(Model, Use.Of != null ? new[] { Use.Of } : work.People.Chosen.ToArray()) ?? ""; follow.Visibility = follow.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+        internal static Func<string, bool> Put = s => { try { Clipboard.SetDataObject(s, true); return true; } catch (System.Runtime.InteropServices.ExternalException) { return false; } };   // another program can hold it for a moment
+
         private void Form()
         {
-            form.Children.Clear();
-            form.Children.Add(new TextBlock { Text = cutting != null ? "Remove the background" : Use.Words != null ? "Paint this text" : many ? "Make pictures" : "Make a picture", FontSize = 24, FontWeight = FontWeights.SemiBold });
+            form.Children.Clear(); advice = follow = null;
+            form.Children.Add(new TextBlock { Text = cutting != null ? "Remove the background" : Use.Words != null ? "Paint this text" : Use.Of != null ? "Make a " + (Use.IsSheet ? "sheet" : "picture") + " of " + Use.Of.Name : many ? "Make pictures" : "Make a picture", TextWrapping = TextWrapping.Wrap, FontSize = 24, FontWeight = FontWeights.SemiBold });
             if (C == null) { if (!work.Busy) Lost(); return; }
             if (cutting != null)
             {
@@ -237,12 +241,20 @@ namespace ItemMaker
             if (Use.Words != null) LookPart();
             else
             {
-            Say("What should it show?", "Label", uses.Count > 1 ? 6 : 16, 5);
+            if (Use.Of != null && !Use.OfPlace && !Use.IsSheet)
+            {
+                WrapPanel r = Row(16);
+                foreach (bool b in new[] { false, true }) { bool full = b; var c = new RadioButton { Style = (Style)res["Chip"], GroupName = "frame", Content = full ? "Full body" : "Portrait", IsChecked = Use.Full == full }; c.Click += (s, e) => { Use.Look = text; Use.Frame(full); text = Use.Look; Form(); }; r.Children.Add(c); }
+            }
+            Say("What should it show?", "Label", uses.Count > 1 || Use.Of != null && !Use.OfPlace && !Use.IsSheet ? 6 : 16, 5);
             form.Children.Add(Write("What should it show?", text, v => text = v, "Area", 96, "For example: 1girl, witch, red cloak, holding a lantern, night forest, smile"));
             sizes = Say("", "Hint", 6); Sized();
-            Say("Short tags with commas work best." + (many ? " For different pictures, change the words and press the button again." : ""), "Hint", 6);
+            advice = Say(Comfy.Advice(Model, many), "Hint", 6);
+            WrapPanel whole = Row(2); Press(whole, "Copy the whole description", "Link", () => { bool ok = Put(work.Prompt(Use, text, clear && C.CanCut)); ((Button)whole.Children[0]).Content = ok ? "Copied" : "Could not copy, try again"; }); ((Button)whole.Children[0]).Margin = new Thickness(-8, 0, 0, 0);
+            ((Button)whole.Children[0]).ToolTip = "Your words with everything that is added: characters, scene and style"; ((Button)whole.Children[0]).MouseLeave += (s, e) => ((Button)whole.Children[0]).Content = "Copy the whole description";
 
-            if (Use.Posed) SavedPart(work.People);
+            if (Use.Of != null) { if (Use.Of.Looks.Length > 0) Say("Added for you: " + Use.Of.Looks, "Hint", 8); if (!Use.OfPlace) { Wearing(Use.Of); follow = Say(Comfy.Following(Model, new[] { Use.Of }) ?? "", "Hint", 6); Followed(); } }
+            else if (Use.Posed) { SeriesPart(); SavedPart(work.People); }
             if (Use.Placed) SavedPart(work.Places);
             Styles();
             if (Use.Posed) PosePart();
@@ -269,7 +281,7 @@ namespace ItemMaker
             Say("Model", "Label", 10, 5);
             var box = new ComboBox(); AutomationProperties.SetName(box, "Model");
             foreach (ComfyModel m in C.Models) box.Items.Add(new ComboBoxItem { Content = m.Label, Tag = m, IsSelected = m == Model });
-            box.SelectionChanged += (s, e) => { if (box.SelectedItem is ComboBoxItem i) { work.Set.Model = ((ComfyModel)i.Tag).File; work.Set.Steps = null; work.Set.Cfg = null; seen = -1; } };
+            box.SelectionChanged += (s, e) => { if (box.SelectedItem is ComboBoxItem i) { work.Set.Model = ((ComfyModel)i.Tag).File; work.Set.Steps = null; work.Set.Cfg = null; seen = -1; if (advice != null) advice.Text = Comfy.Advice(Model, many); Followed(); } };
             form.Children.Add(box);
             if (!C.Models.Any(m => m.Kind == "anima")) Anime(false);
 
@@ -318,12 +330,28 @@ namespace ItemMaker
         // ---- characters and scenes that stay the same
 
         private Saved saving, savedAs; private SavedList savingIn; private string savedError;
+        /// Narrows the characters and scenes down to those of one series.
+        private void SeriesPart()
+        {
+            if (work.Series.All.Count == 0) return;
+            Say("Series", "Label", 14, 5); Saved now = work.Story;
+            var box = new ComboBox(); AutomationProperties.SetName(box, "Series"); box.Items.Add(new ComboBoxItem { Content = "All characters and scenes", IsSelected = now == null });
+            foreach (Saved s in work.Series.All) box.Items.Add(new ComboBoxItem { Content = s.Name, Tag = s, IsSelected = s == now });
+            box.SelectionChanged += (a, e) => { if (box.SelectedItem is ComboBoxItem i) { work.Choose((Saved)i.Tag); saving = null; Again(); } }; form.Children.Add(box);
+        }
+        /// Which of their clothes somebody has on.
+        private void Wearing(Saved s)
+        {
+            if (s.Outfits.Count == 0) return;
+            Say(s.Name + " wears", "Label", 6, 6); WrapPanel r = Row(0);
+            for (int i = -1; i < s.Outfits.Count; i++) { int n = i; var c = new RadioButton { Style = (Style)res["Chip"], GroupName = "wear-" + s.Stem, Content = n < 0 ? "Usual clothes" : s.Outfits[n].Name, ToolTip = n < 0 ? s["clothes"] : s.Outfits[n].Words, IsChecked = s.Wear == n }; c.Click += (a, e) => { s.Wear = n; Form(); }; r.Children.Add(c); }
+        }
         private void SavedPart(SavedList list)
         {
             bool places = list.Places;
             Say(places ? "Scene" : "Characters", "Label", 14, 5);
             if (saving != null && savingIn == list) { EditSaved(); return; }
-            List<Saved> all = list.All;
+            List<Saved> all = work.For(list);
             if (all.Count > 0)
             {
                 var tiles = new WrapPanel();
@@ -332,11 +360,12 @@ namespace ItemMaker
                     Saved s = x; UIElement face = s.Picture != null && Shown(s) is Pic p ? (UIElement)new Border { CornerRadius = new CornerRadius(4), Background = new ImageBrush(p.Image) { Stretch = Stretch.UniformToFill, AlignmentY = places ? AlignmentY.Center : AlignmentY.Top } } : null;
                     var one = new StackPanel { Width = places ? 104 : 72 }; one.Children.Add(new Border { Height = places ? 66 : 84, CornerRadius = new CornerRadius(4), Background = Ui.Panel, Child = face ?? new TextBlock { Text = "No picture", Style = (Style)res["Hint"], FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
                     one.Children.Add(new TextBlock { Text = s.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) });
-                    var t = new ToggleButton { Style = (Style)res["Pick"], IsChecked = list.Chosen.Contains(s), ToolTip = s.Words.Length > 0 ? s.Words : s.Name, Content = one }; AutomationProperties.SetName(t, (places ? "Scene " : "Character ") + s.Name);
+                    var t = new ToggleButton { Style = (Style)res["Pick"], IsChecked = list.Chosen.Contains(s), ToolTip = s.Looks.Length > 0 ? s.Looks : s.Name, Content = one }; AutomationProperties.SetName(t, (places ? "Scene " : "Character ") + s.Name);
                     t.Click += (a, e) => { savedError = null; try { list.Choose(s, t.IsChecked == true); } catch (Exception ex) { savedError = ex.Message; savingIn = list; } Form(); }; tiles.Children.Add(t);
                 }
                 form.Children.Add(new ScrollViewer { MaxHeight = 236, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = tiles });
             }
+            else if (list.All.Count > 0) Say("\u201C" + work.Story.Name + "\u201D has no " + (places ? "scenes" : "characters") + " yet. New ones go into it.");
             else Say(places ? "Save a place once, and use it as the background of many pictures." : "Save how somebody looks once, and they look the same in every picture you choose them for.");
             if (savedError != null && savingIn == list) form.Children.Add(new TextBlock { Text = savedError, Visibility = Visibility.Visible, Style = (Style)res["Error"] });
             Saved now = places ? list.Chosen.FirstOrDefault() : null;
@@ -351,6 +380,8 @@ namespace ItemMaker
                 }
             }
             else if (list.Chosen.Count > 0 && !places) Say(list.Chosen.Count > 1 ? "Their looks are added to your description. Models sometimes mix up the looks of two people." : "The look is added to your description, so only write what happens.");
+            if (!places) { follow = Say(Comfy.Following(Model, list.Chosen) ?? "", "Hint", 4); Followed(); }
+            if (!places) foreach (Saved x in list.Chosen) Wearing(x);
             WrapPanel r = Row(8);
             Press(r, "New " + list.Word, "Small", () => { savedAs = null; saving = new Saved(); savingIn = list; savedError = null; Form(); }).Margin = new Thickness(0, 0, 8, 6);
             if (now?.Picture != null && Model.Kind != "own") Press(r, "Choose the part", "Small", () => { Model.Size(Use.Aspect, out int w, out int h); var c = new CropWindow(this, res, now.Part((double)w / h)); if (c.ShowDialog() == true) { now.Zoom = c.Art.Zoom; now.X = c.Art.X; now.Y = c.Art.Y; } }).Margin = new Thickness(0, 0, 8, 6);
@@ -365,21 +396,22 @@ namespace ItemMaker
             void Name(string s, double top) => p.Children.Add(new TextBlock { Text = s, Style = (Style)res["Label"], Margin = new Thickness(0, top, 0, 5) });
             void Hint(string s) => p.Children.Add(new TextBlock { Text = s, Style = (Style)res["Hint"], Margin = new Thickness(0, 6, 0, 0) });
             Name("Name", 0); TextBox name = Write((places ? "Scene" : "Character") + " name", e.Name, v => e.Name = v, null, 0, places ? "For example: Old library" : "For example: Yuki"); name.MaxLength = 40; p.Children.Add(name);
-            Name("What " + (places ? "it looks" : "they look") + " like", 12); p.Children.Add(Write(places ? "What the scene looks like" : "What the character looks like", e.Words, v => e.Words = v, "Area", 96, places ? "For example: old library, green walls, round window, wooden stairs" : "For example: 1girl, long silver hair, side braid, purple eyes, round glasses, navy coat, orange scarf"));
-            Hint(places ? "Name what makes the place special. With a picture, a few words are enough." : "Write everything that must never change: hair, eyes, clothes, colours. The more exact, the more alike your pictures get. Leave out the pose and the place.");
+            if (places) { Name("What it looks like", 12); p.Children.Add(Write("What the scene looks like", e.Words, v => e.Words = v, "Area", 96, "For example: old library, green walls, round window, wooden stairs")); }
+            else StoryWindow.Boxed(e, p, (n, v, set, hint, h, most) => { TextBox t = Write(n, v, set, h > 0 ? "Area" : null, h, hint); t.MaxLength = most; p.Children.Add(t); }, Name);
+            Hint(places ? "Name what makes the place special. With a picture, a few words are enough." : "Write everything that must never change. The more exact, the more alike your pictures get. Leave out the pose and the place.");
             Name("Picture", 12);
             if (e.Picture != null && Shown(e) is Pic pic) { double k = Math.Min(200.0 / pic.Image.PixelWidth, 170.0 / pic.Image.PixelHeight); p.Children.Add(new Border { Width = pic.Image.PixelWidth * k, Height = pic.Image.PixelHeight * k, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(4), Background = new ImageBrush(pic.Image), Margin = new Thickness(0, 0, 0, 8) }); }
             var b = new WrapPanel(); p.Children.Add(b);
-            void Take(string file) { try { byte[] bytes = Pic.Load(file).Bytes; e.Picture = bytes; e = saving = e.Copy(); savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); }
+            void Take(string file) { try { byte[] bytes = Pic.Load(file).Bytes; e.Picture = bytes; e.Forget(); savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); }
             Press(b, "Use the picked picture", "Small", () => { if (picked.Count != 1) { savedError = "Pick one picture on the right first."; Form(); } else Take(picked.First()); }).Margin = new Thickness(0, 0, 8, 6);
             Press(b, "Choose a picture", "Small", () => { var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a picture", Filter = MainWindow.PictureFilter }; if (d.ShowDialog(this) == true) Take(d.FileName); }).Margin = new Thickness(0, 0, 8, 6);
-            if (e.Picture != null) Press(b, "Remove", "Link", () => { e.Picture = null; saving = e.Copy(); Form(); });
-            Hint(places ? "New pictures start from this one, so the room stays the same. A picture without people works best." : "For you, to recognise them. The model only reads the words.");
+            if (e.Picture != null) Press(b, "Remove", "Link", () => { e.Picture = null; e.Forget(); Form(); });
+            Hint(places ? "New pictures start from this one, so the room stays the same. A picture without people works best." : StoryDesk.FaceHint);
             if (savedError != null) p.Children.Add(new TextBlock { Text = savedError, Visibility = Visibility.Visible, Style = (Style)res["Error"] });
             var r = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; p.Children.Add(r);
-            Press(r, "Save " + list.Word, "Small", () => { try { list.Keep(e, savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); });
+            Press(r, "Save " + list.Word, "Small", () => { try { list.Keep(e, savedAs); work.Join(list, e); saving = null; savedError = null; } catch (Exception x) { savedError = x.Message; } Form(); });
             Press(r, "Cancel", "Small", () => { saving = null; savedError = null; Form(); });
-            if (savedAs != null) Press(r, "Delete", "Link", () => { if (!Sure(this, "\u201C" + savedAs.Name + "\u201D is deleted for good. Pictures you made with it stay.")) return; try { list.Drop(savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = "It could not be deleted: " + x.Message; } Form(); });
+            if (savedAs != null) Press(r, "Delete", "Link", () => { if (!Sure(this, "\u201C" + savedAs.Name + "\u201D is deleted for good. Pictures you made with it stay.")) return; try { work.Drop(list, savedAs); saving = null; savedError = null; } catch (Exception x) { savedError = "It could not be deleted: " + x.Message; } Form(); });
         }
 
         // ---- the pose

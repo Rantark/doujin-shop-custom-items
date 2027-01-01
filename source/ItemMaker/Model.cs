@@ -23,8 +23,11 @@ namespace ItemMaker
         public string Pages;          // the name of its pages, null = it has none
         public DecorKind Decor;       // set for decorations
         /// Goods in a clear bag with a printed card on top, which has a picture of its own. It is kept as the item's spine.
-        public double CardShape; public double SideShape => CardShape > 0 ? CardShape : D / H; public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
-        public string SideName => CardShape > 0 ? "Card on top" : "Spine"; public string BackName => BackShape > 0 ? "Card, back side" : "Back";
+        public double CardShape; public double SideShape => CardShape > 0 ? CardShape : Boxed ? (BoxShape > 0 ? BoxShape : W / H) : D / H; public double BoxShape;
+        /// It is sold in a box whose front has a picture of its own, a part of the cover when there is none. That one is kept as the spine, too.
+        public bool Boxed; public bool HasSpine => Spine && CardShape <= 0 && !Boxed; public double SideTurn => Boxed ? -24 : SpineOnRight ? -68 : 68;
+        public double BackShape = 0; public double BackOf => BackShape > 0 ? BackShape : W / H;
+        public string SideName => CardShape > 0 ? "Card on top" : Boxed ? "Box" : "Spine"; public string BackName => BackShape > 0 ? "Card, back side" : "Back";
         private static Format file, pad;
         /// Some goods have another shape than the others.
         public Format For(string model)
@@ -59,7 +62,7 @@ namespace ItemMaker
                 Icon = "M14,3 A3,3 0 1 1 13.99,3 Z M10,11 H18 L20,18 H17.5 V24 H10.5 V18 H8 Z M5,24 H23" },
             new Format { Id = "tapestry", Name = "Tapestry", W = .515, H = .728, D = .006, PriceFactor = 3, CoverHint = "1030 x 1456",
                 Icon = "M5,7 H23 M7,7 V23 H21 V7 M5,23 H23 M9,7 L14,3 L19,7 M10,19 L13,14 L15,17 L16.5,15 L18,19 Z" },
-            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, CoverHint = "1000 x 2400",
+            new Format { Id = "dakimakura", Name = "Dakimakura", W = .3, H = .42, D = .07, PriceFactor = 7, Spine = true, Boxed = true, CoverHint = "1000 x 2400",
                 Icon = "M10,3 C12,4 16,4 18,3 C19.5,3 20,4 20,5 C19,11 19,17 20,23 C20,24.5 19.5,25 18,25 C16,24 12,24 10,25 C8.5,25 8,24.5 8,23 C9,17 9,11 8,5 C8,4 8.5,3 10,3 Z" },
             new Format { Id = "figure", Name = "Boxed figure", W = .22, H = .32, D = .18, PriceFactor = 9, Back = true, Spine = true, CoverHint = "1000 x 1455",
                 Icon = "M5,8 L14,4 L23,8 V21 L14,25 L5,21 Z M5,8 L14,12 L23,8 M14,12 V25" },
@@ -74,7 +77,7 @@ namespace ItemMaker
             Deco("floor", "Floor", "M9,8 H19 L25,22 H3 Z M14,8 V22 M7.2,12.2 H20.8 M5.2,17 H22.8"),
             Deco("wallpaper", "Wallpaper", "M5,4 H23 V24 H5 Z M11,4 V24 M17,4 V24 M8,9 V9.1 M8,17 V17.1 M14,13 V13.1 M14,20 V20.1 M20,9 V9.1 M20,17 V17.1"),
             new Format { Id = Sets.Gacha, Name = "Capsule toys", W = .236, H = .177, PriceFactor = 1, Icon = "M14,3 A7,7 0 1 1 13.99,3 Z M7,10 H21 M8,16 L6,25 H22 L20,16 M12,21 H16" },
-            new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
+            new Format { Id = Sets.Cards, Name = "Card set", W = .063, H = .088, PriceFactor = 1, Spine = true, Boxed = true, BoxShape = 790 / 960.0, Icon = "M11,6 L21,4 L25,21 L15,23.5 Z M9,8 L4,10 L8.5,25 L13,23.6 M17,10.5 L18.2,12.8 L20.6,12.8 L19,14.7 L19.8,17 L17.6,16 L15.6,17.6 L15.9,15.2 L14,13.7 L16.4,13 Z" },
         };
 
         private static Format Deco(string id, string name, string icon) => new Format { Id = id, Name = name, Icon = icon, W = DecorKind.Get(id).Surface != null ? 1 : .707, H = 1, Decor = DecorKind.Get(id) };
@@ -124,6 +127,8 @@ namespace ItemMaker
         public string Ext;
         public byte[] Mosaic;     // the "_mosaic" twin of a page, kept with it
         public string MosaicExt;
+        public int Wide, High;    // of a loaded file
+        public string Was;        // the size of the picture it was made from, until the person was told
         public BitmapSource Image;
         /// The whole picture; Image is a smaller one for the screen.
         public BitmapSource Full()
@@ -240,6 +245,18 @@ namespace ItemMaker
         }
         public const int MaxSide = 4096;
 
+        /// The same picture in another size, as sharp as it can be: small text in books depends on it. A JPG stays one.
+        public Pic Scaled(int w, int h)
+        {
+            BitmapSource f = Full();
+            bool clear = Ext != ".jpg" && f.Format != System.Windows.Media.PixelFormats.Bgr32 && f.Format != System.Windows.Media.PixelFormats.Bgr24;
+            var even = new FormatConvertedBitmap(f, clear ? System.Windows.Media.PixelFormats.Pbgra32 : System.Windows.Media.PixelFormats.Bgr24, null, 0);
+            var small = new TransformedBitmap(even, new System.Windows.Media.ScaleTransform((double)w / f.PixelWidth, (double)h / f.PixelHeight));
+            Pic made = Ext == ".jpg" ? Of(Prints.Jpg(small)) : Of(small);
+            made.Wide = w; made.High = h;
+            return made;
+        }
+
         public static readonly string[] Types = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
         public static bool IsPicture(string path) => Types.Contains(Path.GetExtension(path).ToLowerInvariant());
 
@@ -266,13 +283,18 @@ namespace ItemMaker
                     double k = (double)MaxSide / side;
                     source = new TransformedBitmap(frame, new System.Windows.Media.ScaleTransform(k, k));
                 }
-                var enc = new PngBitmapEncoder();
-                enc.Frames.Add(BitmapFrame.Create(source));
-                var ms = new MemoryStream();
-                enc.Save(ms);
-                pic.Bytes = ms.ToArray();
-                pic.Ext = ".png";
+                if (jpg) pic.Bytes = Prints.Jpg(source);
+                else
+                {
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(source));
+                    var ms = new MemoryStream();
+                    enc.Save(ms);
+                    pic.Bytes = ms.ToArray();
+                    pic.Ext = ".png";
+                }
             }
+            pic.Wide = source.PixelWidth; pic.High = source.PixelHeight;
             pic.Image = Preview(pic.Bytes, source.PixelWidth, source.PixelHeight);
             return pic;
         }
@@ -360,22 +382,81 @@ namespace ItemMaker
         public static bool Hidden(string folder) => Up(folder).Any(Closed);
         /// The folder of an item is opened, when the item itself is.
         public static bool Still;   // while items are being moved around, nothing opens by itself
-        public static bool Reveal(string dir) { if (Still) return false; List<string> shut = Up(ItemFolders.Under(dir)).Where(Closed).ToList(); foreach (string f in shut) closed.Remove(f); if (shut.Count > 0) Keep(); return shut.Count > 0; }
+        public static bool Reveal(string dir) { if (Still) return false; List<string> shut = Up(ItemFolders.Under(dir) is string u && u.Length > 0 ? u : Other).Where(Closed).ToList(); foreach (string f in shut) closed.Remove(f); if (shut.Count > 0) Keep(); return shut.Count > 0; }
         public static string Outer(string folder) => folder.Contains('/') ? folder.Substring(0, folder.LastIndexOf('/')) : "";
+        /// Stands for the items in no pack or folder. No folder can be called this.
+        public const string Other = "*";
         private static IEnumerable<string> Up(string folder) { for (string f = folder; f.Length > 0; f = Outer(f)) yield return f; }
         public static int Depth(string folder) => folder.Length == 0 ? 0 : folder.Count(c => c == '/') + 1;
 
-        /// The loose items first, as "", then every folder with what lies directly in it.
+        /// Every folder with what lies directly in it, and then the single items as Other, which is always there.
         public static List<KeyValuePair<string, List<Item>>> Of(List<Item> all)
         {
             var by = new Dictionary<string, List<Item>>(StringComparer.OrdinalIgnoreCase) { [""] = new List<Item>() };
             foreach (string e in Folders.All()) by[e] = new List<Item>();
             foreach (Item it in all) { string u = ItemFolders.Under(it.Dir); foreach (string f in Up(u)) if (!by.ContainsKey(f)) by[f] = new List<Item>(); by[u].Add(it); }
-            return by.OrderBy(b => string.Join("\u0001", b.Key.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).ToList();
+            by[Other] = by[""]; by.Remove("");
+            return by.OrderBy(b => b.Key == Other).ThenBy(b => string.Join("\u0001", b.Key.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).ToList();
         }
-        public static bool In(Item it, string folder) => (ItemFolders.Under(it.Dir) + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-        public static string Name(string folder) => folder.Substring(folder.LastIndexOf('/') + 1).TrimStart('_');
-        public static string About(string folder, int items, int broken) => (items == 0 ? "Empty" : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
+        public static bool In(Item it, string folder) => folder == Other ? ItemFolders.Under(it.Dir).Length == 0 : (ItemFolders.Under(it.Dir) + "/").StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+        public static string Name(string folder) => folder == Other ? "Other" : folder.Substring(folder.LastIndexOf('/') + 1).TrimStart('_');
+        public static string About(string folder, int items, int broken) => (Folders.IsPack(folder) ? "Pack, " : "") + (items == 0 ? (Folders.IsPack(folder) ? "empty" : "Empty") : items == 1 ? "1 item" : items + " items") + (Name(folder).Length < folder.Length - folder.LastIndexOf('/') - 1 ? ", off" : "") + (broken > 0 ? ", " + broken + " to fix" : "");
+    }
+
+    /// The small pictures in lists. They are read on other threads, so that a list is there at once however many items it has,
+    /// and kept until their file changes.
+    public static class Thumbs
+    {
+        private const int High = 100;
+        private class One { public long Size; public DateTime Written, Read; public bool Done; public BitmapSource Image; public readonly List<Action> Waiting = new List<Action>(); }
+        private static readonly Dictionary<string, One> known = new Dictionary<string, One>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Queue<KeyValuePair<string, One>> line = new Queue<KeyValuePair<string, One>>();
+        private static readonly int most = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 1));
+        private static int busy;
+
+        /// True when the answer is known already: the picture, or null when there is none that can be read.
+        /// Otherwise `then` gets that answer later, by way of `post`, which brings it to the thread of the list.
+        public static bool Get(string path, out BitmapSource image, Action<Action> post, Action<BitmapSource> then)
+        {
+            image = null;
+            if (path == null) return true;
+            var f = new FileInfo(path);
+            if (!f.Exists) return true;
+            lock (known)
+            {
+                // What could not be read may only have been in use, so that is tried again after a moment.
+                if (!known.TryGetValue(path, out One one) || one.Size != f.Length || one.Written != f.LastWriteTimeUtc || one.Done && one.Image == null && (DateTime.UtcNow - one.Read).TotalSeconds > 3)
+                {
+                    known[path] = one = new One { Size = f.Length, Written = f.LastWriteTimeUtc };
+                    line.Enqueue(new KeyValuePair<string, One>(path, one));
+                    if (busy < most) { busy++; System.Threading.ThreadPool.QueueUserWorkItem(_ => Work()); }
+                }
+                if (one.Done) { image = one.Image; return true; }
+                one.Waiting.Add(() => post(() => then(one.Image)));
+                return false;
+            }
+        }
+
+        private static void Work()
+        {
+            while (true)
+            {
+                KeyValuePair<string, One> next;
+                lock (known) { if (line.Count == 0) { busy--; return; } next = line.Dequeue(); }
+                BitmapSource made = null;
+                try
+                {
+                    var b = new BitmapImage();
+                    b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile; b.DecodePixelHeight = High;
+                    b.StreamSource = new MemoryStream(File.ReadAllBytes(next.Key)); b.EndInit(); b.Freeze();
+                    made = b;
+                }
+                catch (Exception) { }
+                List<Action> tell;
+                lock (known) { next.Value.Image = made; next.Value.Read = DateTime.UtcNow; next.Value.Done = true; tell = next.Value.Waiting.ToList(); next.Value.Waiting.Clear(); }
+                foreach (Action a in tell) try { a(); } catch (Exception) { }
+            }
+        }
     }
 
     /// Making, naming and filling the folders that items lie in. They are plain folders in Items, written here as "Series/Volumes".
@@ -383,7 +464,7 @@ namespace ItemMaker
     {
         private static readonly List<KeyValuePair<string, string>> moves = new List<KeyValuePair<string, string>>();
 
-        public static string Full(string folder) => folder.Length == 0 ? ItemFolders.Root : Path.Combine(ItemFolders.Root, folder.Replace('/', Path.DirectorySeparatorChar));
+        public static string Full(string folder) => folder.Length == 0 || folder == Folds.Other ? ItemFolders.Root : Path.Combine(ItemFolders.Root, folder.Replace('/', Path.DirectorySeparatorChar));
         /// Every folder that is not an item, the empty ones too.
         public static List<string> All() { var found = new List<string>(); if (ItemFolders.Root != null && Directory.Exists(ItemFolders.Root)) ItemFolders.Look(ItemFolders.Root, 0, new List<string>(), found); return found.Select(d => ItemFolders.Under(Path.Combine(d, "x"))).ToList(); }
 
@@ -404,6 +485,12 @@ namespace ItemMaker
             string at = ""; foreach (string p in n.Split('/')) { at += (at.Length > 0 ? "/" : "") + p; if (ItemFolders.IsItem(Full(at))) return "\u201C" + p + "\u201D is the folder of an item. Choose another name."; }
             return Directory.Exists(Full(n)) || File.Exists(Full(n)) ? "There is already a folder with this name." : null;
         }
+
+        /// Every folder in Items is a pack, also one from before there were packs. Folders inside only when they have a pack.json.
+        public static bool IsPack(string folder) => folder.Length > 0 && folder != Folds.Other && (!folder.Contains('/') || PackInfo.Read(Full(folder)) != null);
+        /// Where an item can be moved to: packs and folders, and out of them.
+        public static List<string> Places() => All().OrderBy(f => string.Join("\u0001", f.Split('/').Select(n => n.TrimStart('_'))), StringComparer.OrdinalIgnoreCase).Concat(new[] { Folds.Other }).ToList();
+        public static string Kind(string folder) => folder == Folds.Other ? "Single items" : IsPack(folder) ? "Pack" + (PackInfo.Read(Full(folder)) is PackInfo p && p.Author.Length > 0 ? " by " + p.Author : "") : "Folder";
 
         public static void Begin() => moves.Clear();
         /// Where something is now that was there before Begin.
@@ -442,6 +529,21 @@ namespace ItemMaker
         }
         /// A new folder, or an old one under the name it has now, with exactly these items.
         public static void Arrange(string old, string name, List<string> dirs) { if (old == null) Make(name); else Rename(old, name); Fill(Clean(name), dirs.Select(Now).ToList()); }
+        /// The folder that a pack with this name lies in. An old one keeps its place, and its folder too while the name stays. "_" at the start switches it off.
+        public static string ForPack(string old, string typed)
+        {
+            string n = PackInfo.Clean(typed); bool off = n.StartsWith("_"); n = n.TrimStart('_').Trim(); if (n.Length == 0) return "";
+            if (old != null && PackTyped(old) == (off ? "_" : "") + n) return old;
+            string outer = old == null ? "" : Folds.Outer(old); return (outer.Length > 0 ? outer + "/" : "") + (off ? "_" : "") + Import.CleanName(n);
+        }
+        /// The name of a pack, as it is typed.
+        public static string PackTyped(string folder) => (folder.Substring(folder.LastIndexOf('/') + 1).StartsWith("_") ? "_" : "") + (PackInfo.Read(Full(folder))?.Name ?? Folds.Name(folder));
+        /// Makes a pack, or changes one, or makes a folder one. Gives back its folder.
+        public static string ArrangePack(string old, PackInfo pack, List<string> dirs)
+        {
+            string now = ForPack(old, pack.Name); pack.Name = PackInfo.Clean(pack.Name).TrimStart('_').Trim();
+            bool mine = old == null || PackInfo.Read(Full(old)) == null; Arrange(old, now, dirs); pack.Store(Full(now)); if (mine) PackInfo.Remember(pack.Author); return now;
+        }
         /// Takes a folder away. Everything in it goes one folder up. False when it had other files, so it is still there.
         public static bool Remove(string folder)
         {
@@ -450,6 +552,7 @@ namespace ItemMaker
             Fill(folder, new string[0]);
             foreach (string f in inside) { string to = (up.Length > 0 ? up + "/" : "") + Path.GetFileName(Full(f)); Move(Full(f), Full(to)); Folds.Renamed(f, to); }
             Folds.Renamed(folder, null);
+            if (Directory.GetFileSystemEntries(dir).All(f => Path.GetFileName(f).Equals(PackInfo.FileName, StringComparison.OrdinalIgnoreCase))) File.Delete(Path.Combine(dir, PackInfo.FileName));   // it only told about this folder
             if (Directory.GetFileSystemEntries(dir).Length > 0) return false;
             Directory.Delete(dir); return true;
         }
@@ -539,7 +642,24 @@ namespace ItemMaker
         public SaleEvents Events = new SaleEvents();
         public bool Limited;
         public Dictionary<string, double> Appeal = new Dictionary<string, double>();
-        public Pic Cover, Back, Spine;
+        public Pic Back;
+        private Pic cover, spine, box;
+        /// What a box shows a part of while it has no picture of its own: the cover, or the rarest card of a set.
+        public Pic Usual => Cover ?? (Format.Id == Sets.Cards ? Entries.Where(e => e.Art != null).OrderByDescending(e => e.Power).Select(e => e.Art).FirstOrDefault() : null);
+        /// The box of a pillow is kept apart: a spine is no picture for it when the type is changed.
+        public Pic Spine { get => Format.Boxed ? box : spine; set { if (Format.Boxed) box = value; else spine = value; } }
+        /// A box that shows a part of the cover goes along when the cover changes.
+        public Pic Cover
+        {
+            get => cover;
+            set
+            {
+                Pic was = cover; cover = value; Artwork a = box?.Edit;
+                if (was == null || was == value || a?.Base == null || a.Base != was && !a.Base.Bytes.SequenceEqual(was.Bytes)) return;
+                if (value == null) { box = null; return; }
+                a = a.Copy(); a.Base = value; a.Twin = null; box = a.Render();
+            }
+        }
         public Shape3D Shape;
         public bool OwnShape;                 // loose figures: use Shape and not one of the game's models
         public double? Height, Look;          // metres; what a decoration adds to the shop's look
@@ -572,7 +692,6 @@ namespace ItemMaker
         public List<Entry> Entries = new List<Entry>();
         public string Kind = "keychain", Code = "";
         public bool Finished;                 // the pictures are complete cards
-        public bool NoBox;                    // card sets: single packs only, no booster box
         public string PrintsFrom;             // a copy takes those pictures along from here
         private bool ownPrints;               // header, pack or box drawn by hand: never replaced
         public int Next;                      // the number the next prize or card gets
@@ -585,7 +704,7 @@ namespace ItemMaker
 
         private static readonly string[] Known = { "id", "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "no_box", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
 
         public static Item Load(string dir, bool pictures)
         {
@@ -618,6 +737,7 @@ namespace ItemMaker
                 }
                 it.Back = TryLoad(it, Find(dir, "back"));
                 it.Spine = TryLoad(it, Find(dir, "spine"));
+                if (it.box != null && it.box.Image.PixelWidth < it.box.Image.PixelHeight * .3) it.box = null;   // the spine of a book it was before
                 string pages = Path.Combine(dir, "pages");
                 if (Directory.Exists(pages))
                     foreach (string f in Sorted(Directory.GetFiles(pages).Where(Readable)))
@@ -707,7 +827,7 @@ namespace ItemMaker
         private void ReadEntries()
         {
             Kind = Sets.KindOf(Text(Any("kind"))); Code = Text(Any("code")).ToUpperInvariant();
-            Finished = Any("finished_cards") is bool b && b; NoBox = Any("no_box") is bool nb && nb;
+            Finished = Any("finished_cards") is bool b && b;
             if (Format.Id == Sets.Gacha) Retail = Sets.Prices.OrderBy(p => Math.Abs(p - (Num(Any("price", "retail")) ?? 300))).First();
             int at = 0;
             foreach (var d in ((Any(Format.Id == Sets.Gacha ? "prizes" : "cards") as object[]) ?? new object[0]).OfType<Dictionary<string, object>>())
@@ -815,6 +935,7 @@ namespace ItemMaker
                     foreach (string n in new[] { "header", "pack", "box" })
                         if (Find(PrintsFrom, n) is string own && Find(Dir, n) == null) File.Copy(own, Path.Combine(Dir, Path.GetFileName(own)));
                 PrintsFrom = null;
+                if (cards && Spine != null) Put("box", Shot(Prints.Box(this)));   // a picture chosen for the box wins over the old one
                 return;
             }
             if (cards) { Put("pack", Shot(Prints.Pack(this))); Put("box", Shot(Prints.Box(this))); }
@@ -855,7 +976,7 @@ namespace ItemMaker
             {
                 bool cards = Format.Id == Sets.Cards;
                 foreach (string k in new[] { "series", "tags", "hype", "quality", "limited", "appeal", "wholesale" }) o.Remove(k);
-                if (cards) { o.Remove("circle"); o["code"] = CodeOrUsual; if (Finished) o["finished_cards"] = true; if (NoBox) o["no_box"] = true; }
+                if (cards) { o.Remove("circle"); o["code"] = CodeOrUsual; if (Finished) o["finished_cards"] = true; }
                 else { o.Remove("retail"); o["price"] = Retail ?? 300; o["kind"] = Kind; }
                 if (!ownPrints) o["auto_prints"] = true;
                 o["next_no"] = Next;

@@ -23,7 +23,6 @@ namespace CustomItems
         public string dir, itemId;
         private string pack, box;
         private bool framed;
-        private bool noBox;
         private string backPath;
         private Texture2D backTex;
         private Dictionary<string, string> files = new Dictionary<string, string>();   // card id -> its picture
@@ -43,7 +42,6 @@ namespace CustomItems
             Watch(h, "TcgSet.Load", () => h.Patch(AccessTools.Method(typeof(TcgSet), nameof(TcgSet.Load)), new HarmonyMethod(typeof(CardSet), nameof(BeforeLoad))));
             Watch(h, "TcgLibrary.Get", () => h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Get)), new HarmonyMethod(typeof(CardSet), nameof(BeforeGet))));
             Watch(h, "TcgLibrary.Preload", () => h.Patch(AccessTools.Method(typeof(TcgLibrary), nameof(TcgLibrary.Preload)), new HarmonyMethod(typeof(CardSet), nameof(BeforePreload))));
-            Watch(h, "TcgCatalogue.Box", () => h.Patch(AccessTools.Method(typeof(TcgCatalogue), nameof(TcgCatalogue.Box)), new HarmonyMethod(typeof(CardSet), nameof(BeforeBox))));
             // TcgCard.Apply builds its material through the private Make(set, key); MaterialFor() goes through it too.
             Watch(h, "TcgCard.Make", () => h.Patch(AccessTools.Method(typeof(TcgCard), "Make"), null, new HarmonyMethod(typeof(CardSet), nameof(AfterMaterial))));
             Watch(h, "TcgCard.Apply", () => h.Patch(AccessTools.Method(typeof(TcgCard), nameof(TcgCard.Apply)), null, new HarmonyMethod(typeof(CardSet), nameof(AfterApply))));
@@ -59,17 +57,6 @@ namespace CustomItems
         {
             try { patch(); }
             catch (Exception ex) { Plugin.Log.LogError("Card sets: " + what + " could not be watched: " + ex.Message); }
-        }
-
-        /// A set marked "no_box" sells single packs only: the game's box product is left out.
-        /// The argument is bound by position: 1.10.1 calls it `s`, older builds called it `set`.
-        private static bool BeforeBox([HarmonyArgument(0)] TcgSet set, ref CatalogueItem __result)
-        {
-            if (set == null) return true;
-            Plugin.Prepare();
-            if (!all.Any(s => s.set == set && s.noBox)) return true;
-            __result = null;
-            return false;
         }
 
         private static readonly HashSet<string> backLogged = new HashSet<string>();
@@ -252,7 +239,7 @@ namespace CustomItems
             CardSet s = owner[card];
             if (!fronts.TryGetValue(card, out Texture2D front))
             {
-                try { front = Art.Finish(Art.OnWhite(Art.Load(s.files[card])), card); }
+                try { front = Art.Finish(Art.OnWhite(Art.Load(s.files[card])), card, Art.Cover); }
                 catch (Exception ex) { Plugin.Log.LogError(Path.GetFileName(s.dir) + ": card " + card + " has no picture: " + ex.Message); front = Texture2D.whiteTexture; }
                 fronts[card] = front;
             }
@@ -309,7 +296,6 @@ namespace CustomItems
             foreach (var kv in like.kinds) set.kinds[kv.Key] = kv.Value;
 
             var mine = new CardSet { set = set, dir = dir, itemId = json.S("id"), framed = !json.B("finished_cards") };
-            mine.noBox = json.B("no_box");
             mine.backPath = Item.FindImage(dir, "back");
             Plugin.Log.LogInfo(mine.itemId + ": card back " + (mine.backPath != null ? Path.GetFileName(mine.backPath) : "none, the game's own"));
             var byId = (Dictionary<string, TcgCardDef>)AccessTools.Field(typeof(TcgSet), "byId").GetValue(set);
@@ -378,11 +364,13 @@ namespace CustomItems
 
         internal TcgLibrary.SetArt Prints()
         {
-            Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
-            var a = new TcgLibrary.SetArt { setId = set.id, packSkin = Art.PackSheet(front, set.id), boxSkin = Art.BoxSheet(wide, front, set.id) };
-            a.packFront = Art.Finish(front, set.id + "_pack");
-            a.boxFront = Art.Finish(wide, set.id + "_box");
-            return a;
+            byte[] none = null;
+            Texture2D[] t = Kept.Get(dir, "prints", new[] { pack, box }, ref none, () =>
+            {
+                Texture2D front = Art.OnWhite(Art.Load(pack)), wide = Art.OnWhite(Art.Load(box));
+                return new[] { Art.PackSheet(front, set.id), Art.BoxSheet(wide, front, set.id), Art.Finish(front, set.id + "_pack", Art.Cover), Art.Finish(wide, set.id + "_box", Art.Cover) };
+            });
+            return new TcgLibrary.SetArt { setId = set.id, packSkin = t[0], boxSkin = t[1], packFront = t[2], boxFront = t[3] };
         }
 
         /// Forgets a set and every picture of it, those on the game's card materials included.

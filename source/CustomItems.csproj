@@ -33,13 +33,14 @@
     <Compile Remove="ItemMaker\**;obj\**;bin\**" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="$(GameDir)DoujinShopSimulator_Data\Managed\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(GameDir)BepInEx\core\BepInEx.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- the item format and its print shop are shared with the desktop program -->
-    <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs;ItemMaker\Comfy.cs;ItemMaker\Fonts.cs;ItemMaker\Artwork.cs;ItemMaker\Manga.cs;ItemMaker\Tones.cs;ItemMaker\Reader.cs;ItemMaker\Events.cs;ItemMaker\Songs.cs;ItemMaker\Words.cs;ItemMaker\Updates.cs;ItemMaker\Share.cs" />
+    <Compile Include="ItemMaker\Model.cs;ItemMaker\Sets.cs;ItemMaker\Shapes.cs;ItemMaker\Facts.cs;ItemMaker\Comfy.cs;ItemMaker\Stories.cs;ItemMaker\StoryPack.cs;ItemMaker\Fonts.cs;ItemMaker\Artwork.cs;ItemMaker\Manga.cs;ItemMaker\Tones.cs;ItemMaker\Reader.cs;ItemMaker\Events.cs;ItemMaker\Songs.cs;ItemMaker\Words.cs;ItemMaker\Updates.cs;ItemMaker\Share.cs;ItemMaker\Slim.cs" />
     <EmbeddedResource Include="InGame\icon_*.png" LogicalName="%(Filename)" />
   </ItemGroup>
   <!-- .NET Standard has an empty System.Drawing; the game ships the real one -->

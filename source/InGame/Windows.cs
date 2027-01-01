@@ -326,13 +326,14 @@ namespace System.Windows.Media
     }
 
     internal enum PixelFormat { Any }
-    internal static class PixelFormats { public const PixelFormat Bgra32 = PixelFormat.Any, Pbgra32 = PixelFormat.Any, Bgr24 = PixelFormat.Any; }
+    internal static class PixelFormats { public const PixelFormat Bgra32 = PixelFormat.Any, Pbgra32 = PixelFormat.Any, Bgr24 = PixelFormat.Any, Bgr32 = PixelFormat.Any; }
 }
 
 namespace System.Windows.Media.Imaging
 {
     public class BitmapSource
     {
+        internal PixelFormat Format => PixelFormat.Any;
         internal D.Bitmap Bitmap;
         public int PixelWidth => Bitmap.Width;
         public int PixelHeight => Bitmap.Height;
@@ -386,15 +387,20 @@ namespace System.Windows.Media.Imaging
             get
             {
                 if (texture != null) return texture;
+                Textures.Add(texture = Copy());
+                return texture;
+            }
+        }
+        /// Another one, for whoever wants to give it back.
+        internal UnityEngine.Texture2D Copy()
+        {
                 var px = new byte[PixelWidth * PixelHeight * 4]; var flip = new byte[px.Length]; int row = PixelWidth * 4;
                 CopyPixels(px, row, 0);
                 for (int y = 0; y < PixelHeight; y++) Buffer.BlockCopy(px, y * row, flip, (PixelHeight - 1 - y) * row, row);
-                texture = new UnityEngine.Texture2D(PixelWidth, PixelHeight, UnityEngine.TextureFormat.BGRA32, true) { hideFlags = UnityEngine.HideFlags.HideAndDontSave, wrapMode = UnityEngine.TextureWrapMode.Clamp, filterMode = UnityEngine.FilterMode.Trilinear };
-                texture.SetPixelData(flip, 0);
-                texture.Apply(true, true);
-                Textures.Add(texture);
-                return texture;
-            }
+                var made = new UnityEngine.Texture2D(PixelWidth, PixelHeight, UnityEngine.TextureFormat.BGRA32, true) { hideFlags = UnityEngine.HideFlags.HideAndDontSave, wrapMode = UnityEngine.TextureWrapMode.Clamp, filterMode = UnityEngine.FilterMode.Trilinear };
+                made.SetPixelData(flip, 0);
+                made.Apply(true, true);
+                return made;
         }
         /// Everything made since the editor was opened; given back when another item is.
         internal static readonly List<UnityEngine.Texture2D> Textures = new List<UnityEngine.Texture2D>();
@@ -534,10 +540,10 @@ namespace ItemMaker
         public static SolidColorBrush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
         public static readonly Brush Panel = Brush("#F9E7EC");
 
-        public static ImageBrush Crop(BitmapSource img, double aspect)
+        public static ImageBrush Crop(BitmapSource img, double aspect, double y = .5)
         {
             double a = (double)img.PixelWidth / img.PixelHeight, w = a > aspect ? aspect / a : 1, h = a > aspect ? 1 : a / aspect;
-            return new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) / 2, w, h) };
+            return new ImageBrush(img) { Viewbox = new Rect((1 - w) / 2, (1 - h) * y, w, h) };
         }
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource> filled = new System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, BitmapSource>();

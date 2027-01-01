@@ -13,7 +13,7 @@ namespace ItemMaker
     /// Asks GitHub once per start whether there is a newer version, and puts it in place when the player presses the button. Never by itself.
     public static class Updates
     {
-        public const string Now = "1.10.2", Page = "https://github.com/Rantark/doujin-shop-custom-items/releases/latest";
+        public const string Now = "1.14.1", Page = "https://github.com/Rantark/doujin-shop-custom-items/releases/latest";
         internal static string Ask = "https://api.github.com/repos/Rantark/doujin-shop-custom-items/releases/latest", From = "https://github.com/Rantark/doujin-shop-custom-items/releases/download/";
 
         /// The newer version, when there is one. Written by the thread that asks, read by the windows.

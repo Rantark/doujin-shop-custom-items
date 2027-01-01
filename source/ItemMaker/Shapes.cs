@@ -375,7 +375,7 @@ namespace ItemMaker
                 return hangs ? Keychain(one, false) : Decoration(one);
             }
             var navy = Ui.Brush("#151A3A");
-            if (side == "Pack") Slab(g, .6, .8625, .03, Print(Prints.Pack(it)), Ui.Brush("#2A2C44"), navy);
+            if (side == "Pack") Slab(g, .6, .8625, .03, Ui.Crop(Prints.Pack(it), Prints.PackShape), Ui.Brush("#2A2C44"), navy);
             else if (side == "Box")
             {
                 Brush front = Print(Prints.Box(it));
@@ -435,7 +435,7 @@ namespace ItemMaker
             Color plain = Color.FromRgb(255, 252, 253), accent = it.Cover != null ? Ui.Average(it.Cover.Image, .8) : plain;
             Brush paper = Ui.Brush("#F2EEE4"), side = new SolidColorBrush(accent);
             bool book = f.SpineOnRight, wrapped = f.Back;
-            Brush front = it.Cover != null ? (Brush)Ui.Crop(Ui.OnPaper(it.Cover.Image, Colors.White), f.W / f.H) : new SolidColorBrush(plain);
+            Brush front = f.Boxed && it.Spine != null ? Ui.Crop(Ui.OnPaper(it.Spine.Image, Colors.White), f.W / f.H) : it.Cover != null ? (Brush)Ui.Crop(Ui.OnPaper(it.Cover.Image, Colors.White), f.W / f.H, f.Boxed ? 0 : .5) : new SolidColorBrush(plain);
             Brush back = !wrapped ? new SolidColorBrush(plain) : it.Back != null ? Ui.Crop(it.Back.Image, f.W / f.H) : BackOf(it, f, accent);
             if (f.CardShape > 0)
             {
@@ -448,7 +448,7 @@ namespace ItemMaker
                 return g;
             }
             double thick = f.D / f.H;
-            Brush spine = !f.Spine ? (wrapped ? side : new SolidColorBrush(plain)) : it.Spine != null ? Ui.Crop(it.Spine.Image, thick) : it.Cover != null ? Ui.Crop(it.Cover.Image, thick) : new SolidColorBrush(Color.FromRgb(246, 221, 228));
+            Brush spine = !f.HasSpine ? (wrapped ? side : new SolidColorBrush(plain)) : it.Spine != null ? Ui.Crop(it.Spine.Image, thick) : it.Cover != null ? Ui.Crop(it.Cover.Image, thick) : new SolidColorBrush(Color.FromRgb(246, 221, 228));
             Brush edge = book ? paper : wrapped ? side : new SolidColorBrush(plain);
 
             Face(g, front, new Point3D(-w, h, d), new Point3D(-w, -h, d), new Point3D(w, -h, d), new Point3D(w, h, d));

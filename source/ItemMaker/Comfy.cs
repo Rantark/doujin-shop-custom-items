@@ -37,7 +37,7 @@ namespace ItemMaker
         public int? Steps; public double? Cfg;
         public const string Good = "masterpiece, best quality, safe", Poor = "worst quality, low quality, blurry, jpeg artifacts, bad anatomy, bad hands, nsfw, text, watermark, signature, logo";
         private string file;
-        public string Style = "";                      // the name of the chosen one, empty for none
+        public string Style = "", Series = "";         // the name of the chosen one, and the file of the chosen series, empty for none
         public readonly List<ComfyStyle> Styles = new List<ComfyStyle>();   // the person's own
         public IEnumerable<ComfyStyle> AllStyles => Styles.Concat(ComfyStyle.Ready);
         public ComfyStyle Look => AllStyles.FirstOrDefault(s => s.Name == Style);
@@ -67,7 +67,7 @@ namespace ItemMaker
                 string T(string k, string d) => j.TryGetValue(k, out object v) && v is string t ? t : d;
                 double? N(string k) => j.TryGetValue(k, out object v) && v != null && !(v is string) ? (double?)Convert.ToDouble(v, CultureInfo.InvariantCulture) : null;
                 s.Url = T("url", ""); s.Model = T("model", ""); s.Workflow = T("workflow", ""); s.Always = T("always", Good); s.Never = T("never", Poor);
-                s.Count = Math.Max(1, Math.Min(8, (int)(N("count") ?? 2))); s.Steps = (int?)N("steps"); s.Cfg = N("cfg"); s.Style = T("style", "");
+                s.Count = Math.Max(1, Math.Min(8, (int)(N("count") ?? 2))); s.Steps = (int?)N("steps"); s.Cfg = N("cfg"); s.Style = T("style", ""); s.Series = T("series", "");
                 foreach (object o in Json.List(Json.At(j, "styles")))
                     if (Json.At(o, "name") is string n && n.Length > 0)
                         s.Styles.Add(new ComfyStyle { Name = n, Words = Json.At(o, "words") as string ?? "", Lora = Json.At(o, "lora") as string ?? "", Strength = Json.Number(Json.At(o, "strength")) ? Convert.ToDouble(Json.At(o, "strength"), CultureInfo.InvariantCulture) : .8 });
@@ -78,7 +78,7 @@ namespace ItemMaker
 
         public void Save()
         {
-            var j = new Dictionary<string, object> { { "url", Url }, { "model", Model }, { "workflow", Workflow }, { "always", Always }, { "never", Never }, { "count", Count }, { "steps", Steps }, { "cfg", Cfg }, { "style", Style },
+            var j = new Dictionary<string, object> { { "url", Url }, { "model", Model }, { "workflow", Workflow }, { "always", Always }, { "never", Never }, { "count", Count }, { "steps", Steps }, { "cfg", Cfg }, { "style", Style }, { "series", Series },
                 { "styles", Styles.Select(s => (object)new Dictionary<string, object> { { "name", s.Name }, { "words", s.Words }, { "lora", s.Lora }, { "strength", s.Strength } }).ToList() } };
             try { File.WriteAllText(file, Json.Write(j)); } catch (Exception) { }
         }
@@ -148,10 +148,11 @@ namespace ItemMaker
         public void Final(ComfyModel m, out int w, out int h)
         {
             if (W > 0) { w = W; h = H; return; }
-            m.Size(Aspect, out w, out h); Fit(ref w, ref h);
+            m.Size(Aspect, out w, out h); if (Of == null) Fit(ref w, ref h);
         }
-        public string SizeText(int w, int h) => Cut ? "Made for a " + Name + "." : "The finished picture is " + w + " x " + h + ", the exact shape of the " + Name + ".";
-        private double Real => Side == "spine" ? Narrow : Aspect;
+        public string SizeText(int w, int h) => Cut ? "Made for a " + Name + "." : "The finished picture is " + w + " x " + h + (Of != null ? "." : ", the exact shape of the " + Name + ".");
+        internal double Real => Side == "spine" ? Narrow : Aspect;
+        public bool Loose;                             // takes the shape of its picture, whatever that is
         public double Narrow;                          // the true shape of a spine
         private void Fit(ref int w, ref int h) { if ((double)w / h > Real) w = Math.Max(16, (int)Math.Round(h * Real)); else h = Math.Max(16, (int)Math.Round(w / Real)); }
 
@@ -161,6 +162,36 @@ namespace ItemMaker
             if (Cut || W == 0 && Math.Abs((double)whole.Image.PixelWidth / whole.Image.PixelHeight - Real) < .002) return whole;
             return new Artwork { Base = whole, Aspect = Real, Tall = H }.Render();
         }
+        public const int Most = 2048;                  // the longest side of a picture that the game shows something of
+        /// A picture that somebody brings along, cut to its shape and made smaller when it is larger than the game can show. Smaller ones stay as they are.
+        public Pic Fit(Pic p) { Pic q = Fitted(p); if (q == p) return q; q.Was = p.Wide + " x " + p.High; if (q.Wide == 0) { var b = q.Full(); q.Wide = b.PixelWidth; q.High = b.PixelHeight; } return q; }
+        /// What to tell somebody whose pictures were just made smaller, or null. Said once.
+        public static string Told(IEnumerable<Pic> some)
+        {
+            List<Pic> all = some.Where(p => p != null && p.Was != null).ToList();
+            if (all.Count == 0) return null;
+            string s = all.Count == 1 ? "Your picture was " + all[0].Was + ", more than the game can show. It was made smaller, to " + all[0].Wide + " x " + all[0].High + ", and looks the same in the game." + (all[0].Edit != null ? " Press Crop to choose which part shows." : "")
+                : all.Count + " pictures were larger than the game can show. They were made smaller, and look the same in the game.";
+            foreach (Pic p in all) p.Was = null;
+            return s;
+        }
+        private Pic Fitted(Pic p)
+        {
+            bool page = Key.EndsWith("-pages") || Key.EndsWith("-screens");   // a page may be a picture across two of them, so only its height counts
+            int most = Math.Max(Most, H);
+            if (Key == "floor" || Key == "wallpaper" || p.High == 0 || (page ? p.High : Math.Max(p.Wide, p.High)) <= most) return p;
+            double shape = Cut || Loose || page ? (double)p.Wide / p.High : Real, high = Math.Min(p.High, p.Wide / shape);
+            if (H > 0) high = H; else high *= Math.Min(1, most / (page ? high : Math.Max(high, high * shape)));
+            int tall = Math.Max(8, (int)Math.Round(high));
+            double k = tall / Math.Min(p.High, p.Wide / shape);
+            Pic small = k < 1 ? p.Scaled(Math.Max(1, (int)Math.Round(p.Wide * k)), Math.Max(1, (int)Math.Round(p.High * k))) : p;
+            if (Cut || Loose || page) return small;             // nothing is cut off, so there is nothing to choose again
+            Pic q = new Artwork { Base = small, Aspect = shape, Tall = tall }.Render();
+            if (p.Ext == ".jpg" && q.Ext != ".jpg") { q.Bytes = Prints.Jpg(q.Full()); q.Ext = ".jpg"; }
+            q.Edit = new Artwork { Base = p, Aspect = shape, Tall = tall };
+            return q;
+        }
+        public static Pic Fit(Item it, string side, Pic p) => (Sides(it).FirstOrDefault(u => u.Side == side) ?? Cover(it)).Fit(p);
         /// So much is cut off that the person should see which part stays.
         public bool Narrower(Pic whole) { double a = (double)whole.Image.PixelWidth / whole.Image.PixelHeight; return !Cut && Math.Max(a / Real, Real / a) > 1.12; }
 
@@ -176,12 +207,12 @@ namespace ItemMaker
             if (f.Id == "cutout") return new PictureUse { Key = "cutout", Name = "cutout", Aspect = .5, Cut = true, Extra = Whole + ", standing" };
             if (f.Id == "floor_sticker") return new PictureUse { Key = "floor_sticker", Name = "floor sticker", Aspect = 1, Cut = true, Extra = Whole };
             if (f.IsSurface) return new PictureUse { Key = f.Id, Name = f.Decor.Surface == "floor" ? "floor texture" : "wallpaper", Aspect = 1, Extra = f.Decor.Surface == "floor" ? "no humans, seamless texture, floor tiles, flat, from above, repeating pattern" : "no humans, seamless wallpaper pattern, flat, repeating pattern" };
-            return new PictureUse { Key = f.Id + "-cover", W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
+            return new PictureUse { Key = f.Id + "-cover", Loose = f.Decor != null || f.Id == "figure_loose" || f.Id == "goods" && f.BackShape <= 0, W = f.Id == "dakimakura" ? 1000 : 0, H = f.Id == "dakimakura" ? 2400 : 0, Name = f.Decor != null ? f.Word : f.Word + " cover", Aspect = f.Id == "dakimakura" ? 1000 / 2400.0 : f.W / f.H };
         }
         public static PictureUse Pages(Item it) => it.Format.Pages == "Screenshots" ? new PictureUse { Key = it.Format.Id + "-screens", Name = "screenshots", Aspect = 1.5 } : new PictureUse { Key = it.Format.Id + "-pages", Name = "pages", Aspect = it.Format.W / it.Format.H };
         public static PictureUse Back(Item it) => new PictureUse { Key = it.Format.Id + "-back", Name = it.Format.Word + " back", Aspect = it.Format.Id == Sets.Cards ? 756 / 1056.0 : it.Format.BackOf };
         /// No model can draw anything as narrow as a spine, so a wider picture is drawn and a part of it is used.
-        public static PictureUse Spine(Item it) => it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
+        public static PictureUse Spine(Item it) => it.Format.Boxed ? new PictureUse { Key = it.Format.Id + "-box", Loose = it.Format.IsSet, Narrow = it.Format.SideShape, Name = it.Format.Word + " box", Aspect = it.Format.SideShape } : it.Format.CardShape > 0 ? new PictureUse { Key = it.Format.Id + "-card", Narrow = it.Format.CardShape, Name = it.Format.Word + " card", Aspect = 2, Tip = "The card is very wide. A taller picture is drawn, and you choose which part of it shows." } : new PictureUse { Key = it.Format.Id + "-spine", Narrow = it.Format.D / it.Format.H, Name = it.Format.Word + " spine", Aspect = 1 / 3.0, Tip = "A spine is very narrow. A wider picture is drawn, and you choose which part of it shows." };
         /// All sides of an item that can have a picture.
         public static List<PictureUse> Sides(Item it)
         {
@@ -189,16 +220,16 @@ namespace ItemMaker
             if (it.Format.IsSet)
             {
                 if (it.Format.Id == Sets.Cards) { PictureUse back = Back(it); back.Key = "cards-back"; back.Name = "card back"; back.Side = "back"; all.Add(back); }
-                return all;
+                if (!it.Format.Boxed) return all;
             }
-            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (it.Format.CardShape > 0) s.Named = it.Format.SideName; all.Add(s); }
+            if (it.Format.Spine) { PictureUse s = Spine(it); s.Side = "spine"; if (!it.Format.HasSpine) s.Named = it.Format.SideName; all.Add(s); }
             if (it.Format.Back) { PictureUse b = Back(it); b.Side = "back"; if (it.Format.BackShape > 0) b.Named = it.Format.BackName; all.Add(b); }
             return all;
         }
         /// Floors and wallpapers have nobody in them who could stand or sit.
-        public bool Posed => Words == null && Key != "floor" && Key != "wallpaper";
+        public bool Posed => Words == null && !OfPlace && !IsSheet && Key != "floor" && Key != "wallpaper";
         /// Things that are cut out stand nowhere.
-        public bool Placed => Posed && !Cut;
+        public bool Placed => Posed && !Cut && Of == null;
         /// For a panel of a manga page, or for a picture across two pages.
         public static PictureUse Panel(Layer l) => new PictureUse { Key = "panels", Name = "panel", Aspect = Math.Max(.4, Math.Min(2.5, l.W / l.H)) };
         public string Named; public string SideName => Named != null ? Named : Side == "cover" ? "Front cover" : Side == "spine" ? "Spine" : "Back";
@@ -209,6 +240,23 @@ namespace ItemMaker
             if (l.Text.Trim().Length == 0) throw new Exception("Write the words first.");
             uint n = 2166136261; foreach (char c in string.Join("|", l.Text, l.Font, l.Columns, l.Align, Math.Round(l.Spacing, 3), Math.Round(l.Wide, 3), Math.Round(l.Grow, 3))) n = unchecked((n ^ c) * 16777619);
             return new PictureUse { Key = "words-" + n.ToString("x8"), Name = "text", Aspect = 1, Words = l.Copy(), Look = l.Look };
+        }
+        /// Of a character or a place itself. Everyone has their own pictures.
+        public Saved Of; public bool OfPlace;
+        public bool OwnText => Words != null || Of != null;
+        public bool IsSheet;
+        /// A character from all sides, in a wide picture.
+        public static PictureUse Sheet(Saved s) => new PictureUse { Key = "sheet-" + s.Stem.Replace('_', '-'), Name = "sheet of " + s.Name, Aspect = 1.5, Of = s, IsSheet = true, Look = "character sheet, multiple views of the same person, front view, side view, back view, full body, standing, simple white background" };
+        public static PictureUse Portrait(Saved s, bool place) => new PictureUse { Key = (place ? "scene-" : "character-") + s.Stem.Replace('_', '-'), Name = "picture of " + s.Name, Aspect = place ? 1.5 : .75, Of = s, OfPlace = place,
+            Look = place ? "no humans, scenery, detailed background" : Near + ", looking at viewer, smile, simple background" };
+        /// Of a character: only the upper half, or everything from head to toe in a taller picture. The person's own words stay.
+        public bool Full { get; private set; }
+        private const string Near = "upper body", Far = "full body, standing, head to toe, feet visible, eye level";
+        public void Frame(bool full)
+        {
+            if (full == Full) return;
+            Full = full; Aspect = full ? .5 : .75; string old = full ? Near : Far, now = full ? Far : Near;
+            Look = Look.Contains(old) ? Look.Replace(old, now) : Look.Trim().Length > 0 ? now + ", " + Look : now;
         }
         /// For the picture editor: something to lay on the picture, or the picture behind everything.
         public static PictureUse Sticker => new PictureUse { Key = "added", Name = "added picture", Aspect = .8, Cut = true, Extra = Whole };
@@ -283,81 +331,6 @@ namespace ItemMaker
             using (var f = File.OpenRead(part)) using (var h = SHA256.Create()) sha = string.Concat(h.ComputeHash(f).Select(x => x.ToString("x2")));
             if (sha != Sha) { File.Delete(part); throw new Exception(Name + " did not arrive in one piece and was thrown away. Try again."); }
             File.Move(part, to);
-        }
-    }
-
-    /// A character or a place that should look the same in many pictures.
-    public class Saved
-    {
-        public string Name = "", Words = "", File;     // File: where it is kept, null for a new one
-        public byte[] Picture;
-        private Pic shown; public Pic Shown { get { if (shown == null && Picture != null) shown = Pic.Of(Picture); return shown; } }
-        public Saved Copy() { var s = (Saved)MemberwiseClone(); s.shown = null; return s; }
-        /// Of a place: the part of its picture that is used. Kept while the program runs.
-        public double Zoom = 1, X = .5, Y = .5;
-        internal Artwork Part(double aspect) => new Artwork { Base = Shown, Aspect = aspect, Zoom = Zoom, X = X, Y = Y };
-    }
-
-    /// Saved characters or places. Each is one picture and one text file with the same name, so they can be passed on.
-    public class SavedList
-    {
-        public readonly string Folder; public readonly bool Places;
-        private readonly List<Saved> all = new List<Saved>(); private bool read;
-        public readonly List<Saved> Chosen = new List<Saved>();   // characters: up to three; places: one
-        public int Close = 1;                          // of places: how closely the picture is followed, as with poses
-        public const int Most = 3;
-        public string Word => Places ? "scene" : "character";
-        public SavedList(string folder, bool places) { Folder = folder; Places = places; }
-
-        public List<Saved> All
-        {
-            get
-            {
-                if (read) return all; read = true;
-                if (Directory.Exists(Folder)) foreach (string f in Directory.GetFiles(Folder, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                    try
-                    {
-                        object o = Json.Read(System.IO.File.ReadAllText(f)); string pic = new[] { ".png", ".jpg" }.Select(e => Path.ChangeExtension(f, e)).FirstOrDefault(System.IO.File.Exists);
-                        if (Json.At(o, "name") is string n && n.Trim().Length > 0) all.Add(new Saved { Name = n, Words = Json.At(o, "looks") as string ?? "", File = f, Picture = pic != null ? System.IO.File.ReadAllBytes(pic) : null });
-                    }
-                    catch (Exception) { }
-                return all;
-            }
-        }
-        /// Looks again at what is in the folder, for files somebody put there.
-        public void Again() { var names = Chosen.Select(s => s.File).ToList(); read = false; all.Clear(); Chosen.Clear(); Chosen.AddRange(All.Where(s => names.Contains(s.File))); }
-
-        public void Choose(Saved s, bool on)
-        {
-            Chosen.Remove(s); if (!on) return;
-            if (Places) Chosen.Clear(); else if (Chosen.Count >= Most) throw new Exception("Up to " + Most + " characters fit in one picture.");
-            Chosen.Add(s);
-        }
-
-        /// Keeps a new one, or a changed one in place of the old, and chooses it.
-        public void Keep(Saved s, Saved old)
-        {
-            s.Name = s.Name.Trim(); s.Words = s.Words.Trim();
-            if (s.Name.Length == 0) throw new Exception("Give the " + Word + " a name.");
-            if (s.Words.Length == 0 && (!Places || s.Picture == null)) throw new Exception(Places ? "Write what the scene looks like, or add a picture of it." : "Write what the character looks like. The model draws them from these words.");
-            if (All.Any(x => x != old && string.Equals(x.Name, s.Name, StringComparison.OrdinalIgnoreCase))) throw new Exception("There is already a " + Word + " with that name.");
-            Directory.CreateDirectory(Folder);
-            if (old?.File == null)
-            {
-                string stem = new string(s.Name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-'); if (stem.Length == 0) stem = Word; if (stem.Length > 40) stem = stem.Substring(0, 40);
-                string f = stem; for (int i = 2; new[] { ".json", ".png", ".jpg" }.Any(e => System.IO.File.Exists(Path.Combine(Folder, f + e))); i++) f = stem + "-" + i; s.File = Path.Combine(Folder, f + ".json");
-            }
-            else s.File = old.File;
-            foreach (string e in new[] { ".png", ".jpg" }) if (old?.File != null && old.Picture != s.Picture) System.IO.File.Delete(Path.ChangeExtension(s.File, e));
-            if (s.Picture != null && (old?.File == null || old.Picture != s.Picture)) System.IO.File.WriteAllBytes(Path.ChangeExtension(s.File, s.Picture.Length > 1 && s.Picture[0] == 0xFF && s.Picture[1] == 0xD8 ? ".jpg" : ".png"), s.Picture);
-            System.IO.File.WriteAllText(s.File, Json.Write(new Dictionary<string, object> { { "name", s.Name }, { "looks", s.Words } }), new UTF8Encoding(false));
-            int at = old != null ? All.IndexOf(old) : -1; if (at >= 0) all[at] = s; else All.Add(s);
-            at = old != null ? Chosen.IndexOf(old) : -1; if (at >= 0) Chosen[at] = s; else if (Places || Chosen.Count < Most) Choose(s, true);
-        }
-        public void Drop(Saved s)
-        {
-            foreach (string e in new[] { ".json", ".png", ".jpg" }) System.IO.File.Delete(Path.ChangeExtension(s.File, e));
-            all.Remove(s); Chosen.Remove(s);
         }
     }
 
@@ -539,19 +512,30 @@ namespace ItemMaker
 
         // ---- pictures
 
+        private static string Join(params string[] all) => string.Join(", ", all.Select(x => (x ?? "").Trim().Trim(',').Trim()).Where(x => x.Length > 0));
+        /// Everything the model is told: what was written, and what is added to it.
+        public static string Prompt(PictureUse use, string text, ComfySettings set, bool cut, Saved[] who, Saved where) => Join(set.Always, Join(who.Select(s => s.Looks).ToArray()), text, where?.Words, use.OfPlace ? use.Of.Words : null, set.Look?.Words, cut || !use.Cut ? use.Extra : "");
+        public static string Advice(ComfyModel m, bool many) => (m?.Kind == "own" ? "This goes into your own workflow. Newer models such as Krea 2 follow whole sentences best, older ones short tags with commas." : "Short tags with commas work best.") + (many ? " For different pictures, change the words and press the button again." : "");
+
         /// Draws one picture and returns it as a PNG.
         public byte[] Draw(ComfyModel m, PictureUse use, string text, ComfySettings set, bool cut, byte[] pose, int close, Saved[] who, Saved where, int near, Action<string> say, Func<bool> stop, PaintedWords words = null)
         {
             double shape = use.Aspect;
             if (pose != null && use.Cut && PoseFile(m) != null) { Pic p = new Pic { Bytes = pose }; var i = p.Full(); shape = (double)i.PixelWidth / i.PixelHeight; }   // cut out along its edge, so any shape will do
             m.Size(shape, out int w, out int h); if (words != null) { w = words.W; h = words.H; }
-            string Join(params string[] all) => string.Join(", ", all.Select(x => (x ?? "").Trim().Trim(',').Trim()).Where(x => x.Length > 0));
-            string yes = Join(set.Always, Join(who.Select(s => s.Words).ToArray()), text, where?.Words, set.Look?.Words, cut ? use.Extra : use.Cut ? "" : use.Extra), no = set.Never;
+            string yes = Prompt(use, text, set, cut, who, where), no = set.Never;
             if (words != null) { yes = Join(set.Always, "logo, stylized text, lettering, title", text, "simple background, white background, no humans"); no = Join(no, "1girl, person, subtitle, small text"); }
             long seed = Math.Abs(BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0)) % 1000000000000L;
             if (m.Kind == "own")
             {
-                byte[] raw = Run(Own(File.ReadAllText(m.File), yes, no, w, h, seed), say, stop);
+                IDictionary<string, object> own = Own(File.ReadAllText(m.File), yes, no, w, h, seed);
+                foreach (Slot s in Slots(own))
+                {
+                    // with fewer people than places, the last one is shown again
+                    Saved[] seen = who.Where(x => x.Picture != null || x.Sheet != null).ToArray(); if (seen.Length == 0) throw new Exception(who.Length > 0 ? "This workflow follows a picture of the character. Give " + who[0].Name + " a picture first, or choose another model." : "This workflow follows a picture of a character. Choose a character who has one, or another model.");
+                    Saved one = seen[Math.Min(s.Number, seen.Length) - 1]; s.Inputs["image"] = Upload(s.Sheet ? one.Sheet ?? one.Picture : one.Picture ?? one.Sheet) + " [temp]";
+                }
+                byte[] raw = Run(own, say, stop);
                 return cut ? Cut(raw, say, stop) : raw;
             }
             var g = new Dictionary<string, object>();
@@ -656,6 +640,35 @@ namespace ItemMaker
         }
 
         /// Someone's own workflow, saved with "Export (API)". Fills in %prompt% and the like where they are written, otherwise the places that every workflow has.
+        /// A Load Image node of the person's own workflow that takes the picture of a character.
+        internal class Slot { public IDictionary<string, object> Inputs; public bool Sheet; public int Number = 1; }
+        private static readonly System.Text.RegularExpressions.Regex slot = new System.Text.RegularExpressions.Regex(@"^\W*(character\s*sheet|character|sheet)\s*([1-3])?\W*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        internal static List<Slot> Slots(IDictionary<string, object> graph)
+        {
+            var all = new List<Slot>(); if (graph == null) return all;
+            foreach (object n in graph.Values)
+            {
+                if (!Has(Convert.ToString(Json.At(n, "class_type")), "LoadImage") || !(Json.At(n, "inputs") is IDictionary<string, object> i) || !(i.TryGetValue("image", out object v) && v is string)) continue;
+                var m = slot.Match(Json.At(Json.At(n, "_meta"), "title") as string ?? ""); if (!m.Success) continue;
+                all.Add(new Slot { Inputs = i, Sheet = Has(m.Groups[1].Value, "sheet"), Number = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 1 });
+            }
+            return all;
+        }
+        private static string slotsOf; private static bool slots;
+        /// Whether a model is shown the picture of a character: only workflows made for it are.
+        public static bool Follows(ComfyModel m)
+        {
+            if (m?.Kind != "own") return false;
+            try { string now = m.File + File.GetLastWriteTimeUtc(m.File).Ticks; if (now != slotsOf) { slots = Slots(Json.Map(Json.Read(File.ReadAllText(m.File)))).Count > 0; slotsOf = now; } return slots; }
+            catch (Exception) { return false; }
+        }
+        /// What to say about it, null for nothing.
+        public static string Following(ComfyModel m, IEnumerable<Saved> who)
+        {
+            if (!Follows(m)) return null; Saved[] without = who.Where(s => s.Picture == null && s.Sheet == null).ToArray();
+            return !who.Any() ? "Your workflow follows a picture of a character. Choose one who has a picture." : without.Length > 0 ? "Your workflow follows their picture, but " + string.Join(" and ", without.Select(s => s.Name)) + (without.Length > 1 ? " have" : " has") + " none yet." : "Your workflow follows their picture too.";
+        }
+
         internal static IDictionary<string, object> Own(string json, string yes, string no, int w, int h, long seed)
         {
             IDictionary<string, object> g;
@@ -807,19 +820,51 @@ namespace ItemMaker
         public int Version { get; private set; }      // goes up with every change
         public readonly List<string> Done = new List<string>();   // the finished pictures, newest last
         private volatile bool stop;
-        public readonly Poses Poses; public readonly SavedList People, Places;
+        public readonly Poses Poses; public readonly SavedList People, Places, Series;
         /// Where the pictures stay until somebody deletes them. The name of a file says what it was made for.
         public readonly string Folder;
 
         public PictureWork(ComfySettings set, string itemsDir)
         {
             Set = set; Folder = Path.GetFullPath(Path.Combine(itemsDir, "..", "Generated")); Poses = new Poses(Path.GetFullPath(Path.Combine(itemsDir, "..", "Poses")));
-            People = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Characters")), false); Places = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Scenes")), true);
+            People = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Characters")), SavedKind.People); Places = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Scenes")), SavedKind.Places); Series = new SavedList(Path.GetFullPath(Path.Combine(itemsDir, "..", "Series")), SavedKind.Series);
             if (Directory.Exists(Folder)) Done.AddRange(Directory.GetFiles(Folder, "*.png").Where(f => KeyOf(f) != null).OrderBy(f => File.GetLastWriteTimeUtc(f)));
             // earlier versions left theirs among the temporary files
             string old = Path.Combine(Path.GetTempPath(), "CustomItemMaker");
             if (Directory.Exists(old)) foreach (string f in Directory.GetFiles(old, "img_*.png")) try { if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-2)) File.Delete(f); } catch (Exception) { }
         }
+        // ---- the series that pictures are made for
+
+        /// The chosen series, null for none.
+        public Saved Story => Set.Series.Length > 0 ? Series.Find(Set.Series) : null;
+        public void ReadSaved() { People.Again(); Places.Again(); Series.Again(); }
+        /// Chooses a series, and with it its style. Nobody from outside stays chosen.
+        public void Choose(Saved series)
+        {
+            Set.Series = series?.Stem ?? "";
+            if (series != null)
+            {
+                if (Set.AllStyles.Any(s => s.Name == series.Style)) Set.Style = series.Style;
+                foreach (SavedList l in new[] { People, Places }) { List<Saved> stay = For(l); l.Chosen.RemoveAll(s => !stay.Contains(s)); }
+            }
+            Set.Save();
+        }
+        /// Who or what can be chosen: everything, or what belongs to the series.
+        public List<Saved> For(SavedList l) { Saved s = Story; return s == null ? l.All : l.All.Where(x => s.Members(l.Places).Contains(x.Stem)).ToList(); }
+        /// Something new that was made while a series is chosen belongs to it.
+        public void Join(SavedList l, Saved made)
+        {
+            if (!(Story is Saved s) || s.Members(l.Places).Contains(made.Stem)) return;
+            Saved more = s.Copy(); more.Members(l.Places).Add(made.Stem); Series.Keep(more, s, false);
+        }
+
+        /// Deletes one of them, and takes it out of every series, so that nobody new gets its place there.
+        public void Drop(SavedList l, Saved s)
+        {
+            l.Drop(s); if (l == Series) { if (Set.Series == s.Stem) { Set.Series = ""; Set.Save(); } return; }
+            foreach (Saved x in Series.All.Where(x => x.Members(l.Places).Contains(s.Stem)).ToList()) { Saved less = x.Copy(); less.Members(l.Places).Remove(s.Stem); Series.Keep(less, x, false); }
+        }
+
         private static string KeyOf(string file) { string n = Path.GetFileNameWithoutExtension(file); int i = n.LastIndexOf('_'); return i > 0 && n.Substring(i + 1).All(char.IsDigit) ? n.Substring(0, i) : null; }
 
         /// The pictures that were made for this, oldest first.
@@ -863,10 +908,15 @@ namespace ItemMaker
             });
         }
 
+        private Saved[] Who(PictureUse use) => use.Of != null && !use.OfPlace ? new[] { use.Of } : use.Posed ? People.Chosen.ToArray() : new Saved[0];
+        private Saved Where(PictureUse use) => use.Placed ? Places.Chosen.FirstOrDefault() : null;
+        /// What the model would be told now.
+        public string Prompt(PictureUse use, string text, bool cut) => Comfy.Prompt(use, text, Set, cut, Who(use), Where(use));
+
         public void Draw(ComfyModel model, PictureUse use, string text, bool cut)
         {
             int n = Set.Count, close = Poses.Close; string chosen = use.Posed && Comfy.PoseFile(model) != null ? Poses.Chosen : null;
-            Saved[] who = use.Posed ? People.Chosen.ToArray() : new Saved[0]; Saved where = use.Placed ? Places.Chosen.FirstOrDefault() : null; int near = Places.Close;
+            Saved[] who = Who(use); Saved where = Where(use); int near = Places.Close;
             PaintedWords words = use.Words != null ? new PaintedWords(use.Words, text, model) : null;
             Start("Starting", () =>
             {

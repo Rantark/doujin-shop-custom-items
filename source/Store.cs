@@ -64,7 +64,7 @@ namespace CustomItems
             // things that are sold from a later day on
             Type model = typeof(GameUiModels.OrderModel);
             selected = AccessTools.FieldRefAccess<OrderScreen, IOffer>("selected");
-            h.Patch(AccessTools.Method(model, "GetOffers"), Me(nameof(BeforeOffers)), finalizer: Me(nameof(OffersDone)));
+            h.Patch(AccessTools.Method(model, "GetOffers"), Me(nameof(BeforeOffers)), Me(nameof(AfterOffers)), finalizer: Me(nameof(OffersDone)));
             h.Patch(AccessTools.Method(typeof(OrderScreen), "MakeCard"), Me(nameof(BeforeCard)), finalizer: Me(nameof(Asked)));
             h.Patch(AccessTools.Method(typeof(OrderScreen), "RefreshDetail"), Me(nameof(BeforeDetail)), finalizer: Me(nameof(Asked)));
             h.Patch(AccessTools.PropertyGetter(model, "MaxHeatAllowed"), null, Me(nameof(AfterMaxHeat)));
@@ -127,6 +127,7 @@ namespace CustomItems
             __state = all == null ? null : Live.Waiting.Where(i => !all.Contains(i)).ToList();
             if (all != null) all.AddRange(__state);
         }
+        private static void AfterOffers(string distributorId, ref IReadOnlyList<IOffer> __result) { if (distributorId == Goods && Packs.Chosen.Length > 0) __result = __result.Where(o => Packs.Shows(IdOf(o))).ToList(); }
         private static void OffersDone(List<CatalogueItem> __state)
         {
             List<CatalogueItem> all = ShopGame.Instance?.state?.catalogue?.Items;
@@ -227,7 +228,7 @@ namespace CustomItems
             Pages(__instance.Root, "pc-browserbar", rooms ? Rooms : sales ? Sold : Decor);
             if (rooms && __instance.Root.Q("body")?.Q<Label>(null, "fo__owned") is Label seller) seller.text = LocText.Pick("Your own. Buy one once and it is yours for every room.", "自作の内装材。一度買えばどの部屋にも使えます。");
             if (sales && !rooms) return;
-            if (rooms ? !Surface.all.Any(s => !s.withdrawn) : __instance.Root.Q(null, "dp-grid")?.childCount == 0) Empty(__instance);
+            if (rooms ? !Surface.all.Any(s => !s.withdrawn && Packs.Shows(s.finish.id)) : __instance.Root.Q(null, "dp-grid")?.childCount == 0) Empty(__instance);
         }
 
         private static readonly Dictionary<string, StyleSheet> sheets = new Dictionary<string, StyleSheet>();
@@ -239,7 +240,7 @@ namespace CustomItems
         {
             VisualElement row = root.Q("custom-pages"), address = root.Q(null, under);
             if (current == null || address?.parent == null) { row?.RemoveFromHierarchy(); return; }
-            string made = LocText.Pick("en", "ja") + current;
+            string made = LocText.Pick("en", "ja") + current + (current == Sold ? "" : Packs.State);
             if (row != null && row.userData as string == made && row.parent == address.parent) return;    // a click on it is not lost when the page is drawn again
             row?.RemoveFromHierarchy();
             row = UiKit.Div("row", "dp-chips"); row.name = "custom-pages"; row.userData = made; Wear(row, "DepthPc");
@@ -252,7 +253,16 @@ namespace CustomItems
                 if (t.id != current) tab.RegisterCallback<ClickEvent>(_ => { HsSfx.Tab(); Show(t.id); });
                 row.Add(tab);
             }
+            if (current != Sold) Packs.Button(row, () => Again(current));
             address.parent.Insert(address.parent.IndexOf(address) + 1, row);
+        }
+        /// The open page once more, after another pack was chosen.
+        private static void Again(string tab)
+        {
+            var root = UiHub.Nav as HsUIRoot;
+            if (tab == Goods) (root?.GetScreen(UiScreen.OrderPc) as OrderScreen)?.SelectDistributor(Goods);
+            else if (tab == Toys) { if (root?.GetScreen(Capsules) is GachaPcScreen toys) AccessTools.Method(typeof(GachaPcScreen), "Refresh").Invoke(toys, null); }
+            else if (root?.GetScreen(Furniture) is DepthPcScreen page) AccessTools.Method(typeof(DepthPcScreen), "Refresh").Invoke(page, new object[] { false });
         }
 
         private static System.Reflection.MethodInfo fit;
@@ -354,7 +364,7 @@ namespace CustomItems
         {
             VisualElement to = page.Root.Q("body")?.Q<ScrollView>()?.contentContainer;
             if (to == null || to.Q("nothing-yet") != null) return;
-            Label l = UiKit.L(LocText.Pick("Nothing here yet. Make something in the Item Maker on this PC, and it is sold here at once.", "まだ何もありません。このPCの「アイテムメーカー」で作ると、すぐここに並びます。"), "f-body");
+            Label l = UiKit.L(Packs.Chosen.Length > 0 ? LocText.Pick("This pack has nothing of this kind.", "このパックにはありません。") : LocText.Pick("Nothing here yet. Make something in the Item Maker on this PC, and it is sold here at once.", "まだ何もありません。このPCの「アイテムメーカー」で作ると、すぐここに並びます。"), "f-body");
             l.name = "nothing-yet"; l.style.fontSize = 18; l.style.marginTop = 24; l.style.marginLeft = 8; l.style.whiteSpace = WhiteSpace.Normal; l.style.color = new UnityEngine.Color(.42f, .29f, .4f);
             to.Add(l);
         }
@@ -362,12 +372,12 @@ namespace CustomItems
         private static void AfterInSection(DepthPcScreen __instance, FurnitureOffer o, ref bool __result)
         {
             bool mine = Mine(o.Id);
-            if (On) __result = mine && !Live.Gone(o.Id); else if (mine) __result = false;
+            if (On) __result = mine && !Live.Gone(o.Id) && Packs.Shows(o.Id); else if (mine) __result = false;
         }
 
         // ---- capsule toys
 
-        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id))
+        private static void AfterSeries(ref IReadOnlyList<GachaSeriesRow> __result) => __result = __result.Where(r => Mine(r.Id) == On && !Live.Gone(r.Id) && (!On || Packs.Shows(r.Id)))
             .Select(r => { int day = Live.Early(r.Id); if (day > 0) { r.Locked = true; r.LockedReason = Live.Reason(day); } return r; }).OrderBy(r => r.Locked).ToList();
 
         private static void BeforeCapsules(GachaPcScreen __instance) { if (On) __instance.Tab = "series"; else Undress(__instance.Root); }
