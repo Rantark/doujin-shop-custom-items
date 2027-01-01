@@ -216,9 +216,14 @@ namespace ItemMaker
         public bool Cut { get; private set; }     // there was more than it looks through
         private string temp, root; private int dirs;
         private const int MostDirs = 20000, MostItems = 2000;
-        // No size cap: a pack may be as large as the disk allows (was 4 GB).
-        private const long MostBytes = long.MaxValue;
         private static readonly string[] Pics = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp" };
+
+        /// Free bytes on the drive a folder lies on; long.MaxValue when the drive cannot be read (then the copy itself fails if there is no room).
+        private static long FreeFor(string folder)
+        {
+            try { return new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace; }
+            catch (Exception) { return long.MaxValue; }
+        }
 
         public static Import Read(string path)
         {
@@ -256,7 +261,8 @@ namespace ItemMaker
         {
             using (ZipArchive z = ZipFile(path))
             {
-                if (z.Entries.Count > 100000 || z.Entries.Sum(e => e.Length) > MostBytes) throw new Exception("This file is too large to be items for the game.");
+                long need = z.Entries.Sum(e => e.Length), free = FreeFor(temp);
+                if (z.Entries.Count > 100000 || need >= free) throw new Exception("This file is too large: there is not enough free room on the drive for it.");
                 string home = Path.GetFullPath(temp) + Path.DirectorySeparatorChar; long all = 0; var part = new byte[81920];
                 foreach (ZipArchiveEntry e in z.Entries)
                 {
@@ -267,7 +273,7 @@ namespace ItemMaker
                     if (!to.StartsWith(home, StringComparison.OrdinalIgnoreCase)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(to));
                     using (Stream s = e.Open()) using (var f = new FileStream(to, FileMode.Create))
-                        for (int n; (n = s.Read(part, 0, part.Length)) > 0;) { all += n; if (all > MostBytes) throw new Exception("This file is too large to be items for the game."); f.Write(part, 0, n); }
+                        for (int n; (n = s.Read(part, 0, part.Length)) > 0;) { all += n; if (all > free) throw new Exception("This file is too large: there is not enough free room on the drive for it."); f.Write(part, 0, n); }
                 }
             }
         }
