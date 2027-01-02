@@ -308,7 +308,7 @@ The details are in `pack.json` in the pack's folder:
 
 ## Folders and IDs
 
-- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. To sort a large pack, press its pencil and then **Add a folder inside this pack**. A duplicate is saved next to the first one.
+- Keep your items in as many folders inside `Items` as you like, as deep as you like, for example `Items/My series/Volumes/volume-1`. Every folder with an `item.json` is an item. The item list shows each folder under its own name. Click the name to fold it closed or open; the editors remember it. To sort a large pack, press its pencil and then **Add a folder inside this pack**. Folders can have folders inside them in the same way. A duplicate is saved next to the first one.
 - Saves know an item by its **ID**, not by its folder. You can see and change it in the editor under "Item ID". A new item gets one made from its title, and it stays the same when you change the title.
 - **If you change the ID, saves see a new item**, and your shop loses what it has of the old one. Best choose it before you first sell the item.
 - The folder is named after the title and follows it when you change the title. A folder you named yourself keeps its name. When you change the ID, the folder gets the new ID as its name.

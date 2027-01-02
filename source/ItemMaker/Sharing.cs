@@ -65,7 +65,7 @@ namespace ItemMaker
     internal class FolderWindow : ShareWindow
     {
         private readonly List<Item> items; private readonly string old; private readonly TextBox name, author, version, url; private readonly Func<Func<string>, string> run; private bool pack; private readonly TextBlock hint; private readonly StackPanel more = new StackPanel(); private readonly Button turn, page, away, sub;
-        internal string Inner;                    // a folder is wanted in this pack
+        internal string Inner;                    // a folder is wanted in this pack or folder
         internal Action<string> Made = f => { };   // where the new one is
 
         /// The owner does the work, as it has an item of its own open: it gives back what went wrong.
@@ -88,7 +88,7 @@ namespace ItemMaker
         }
         private void Kind()
         {
-            string what = pack ? "pack" : "folder"; ((TextBlock)head.Children[0]).Text = (old == null ? "New " : "Change ") + what; more.Visibility = pack ? Visibility.Visible : Visibility.Collapsed; turn.Visibility = old != null && !pack ? Visibility.Visible : Visibility.Collapsed; sub.Visibility = old != null && pack ? Visibility.Visible : Visibility.Collapsed;
+            string what = pack ? "pack" : "folder"; ((TextBlock)head.Children[0]).Text = (old == null ? "New " : "Change ") + what; more.Visibility = pack ? Visibility.Visible : Visibility.Collapsed; turn.Visibility = old != null && !pack ? Visibility.Visible : Visibility.Collapsed; sub.Visibility = old != null ? Visibility.Visible : Visibility.Collapsed; sub.Content = "Add a folder inside this " + what;
             ((TextBlock)head.Children[1]).Text = pack ? "Tick the items that belong in it. A pack is a folder that you can share as a whole, and the Custom tab in the game can show it alone." : "Tick the items that belong in it. Folders only sort your list, the store stays the same.";
             hint.Text = pack ? "A name that starts with _ switches everything in it off." : "For a folder inside a folder, write both: Series/Volumes. A name that starts with _ switches everything in it off."; if (away != null) away.Content = "Remove this " + what + " and keep its items"; Count();
         }

@@ -80,7 +80,7 @@ namespace CustomItems.Maker
             }
             private void Kind()
             {
-                string what = pack ? "pack" : "folder"; List<Label> l = head.Children().OfType<Label>().ToList(); l[0].text = (old == null ? "New " : "Change ") + what; more.Show(pack); turn.Show(old != null && !pack); sub.Show(old != null && pack);
+                string what = pack ? "pack" : "folder"; List<Label> l = head.Children().OfType<Label>().ToList(); l[0].text = (old == null ? "New " : "Change ") + what; more.Show(pack); turn.Show(old != null && !pack); sub.Show(old != null); sub.Rename("Add a folder inside this " + what);
                 l[1].text = pack ? "Tick the items that belong in it. A pack is a folder that you can share as a whole, and the Custom tab can show it alone." : "Tick the items that belong in it. Folders only sort your list, the store stays the same.";
                 hint.text = pack ? "A name that starts with _ switches everything in it off." : "For a folder inside a folder, write both: Series/Volumes. A name that starts with _ switches everything in it off."; away?.Rename("Remove this " + what + " and keep its items"); Count();
             }
