@@ -63,6 +63,8 @@ On both you can add **speech bubbles, thought bubbles, shouts, whispers and capt
 
 The first page of a book stands beside the title page. After that, pages 2 and 3 face each other, then 4 and 5, and so on. When a picture across two pages lands in the wrong place, the maker says so, and one click adds an empty page before it.
 
+**Full pages, without margins and page numbers** is for magazines and art books. The game prints every page with a white margin and a number. With this box ticked, each picture covers its whole page. Pictures with another shape than the page lose a little at the edges: 1000 x 1422 fits manga exactly, 1000 x 1412 doujinshi and magazines. **Read the book** shows you how it will look.
+
 ## Let ComfyUI draw the pictures
 
 Both editors have a **Make a picture** button. You describe the picture, [ComfyUI](https://www.comfy.org/download) on your own computer draws a few, and you pick one.
@@ -344,6 +346,7 @@ The details are in `pack.json` in the pack's folder:
 | `sale_day`, `sale_days` | no | A sale: the day it starts and how many days it lasts. Default 7 days |
 | `sale_off`, `sale_every` | no | How many percent less you pay in the sale, and after how many days it comes again |
 | `spreads` | no | Where a picture goes across two pages: the first page of each pair, for example `[2, 4]`. The game then joins the two pages at the fold. The first page is the right half, the second one the left half |
+| `full_pages` | no | `true` prints the pages of a book over the whole page, without the game's margins and page numbers |
 | `tags` | no | What customers look for. Tags the game already uses (romance, comedy, fantasy, scifi, idol, maid, ...) take part in its trends |
 | `hype` | no | 0 to 1, how popular it starts out |
 | `quality` | no | 0 to 100, default 50 |

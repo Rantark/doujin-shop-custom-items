@@ -640,7 +640,7 @@ namespace ItemMaker
         public int? Retail, Wholesale, Quality, FromDay;   // FromDay: sold from that day of the save on
         public double? Hype;
         public SaleEvents Events = new SaleEvents();
-        public bool Limited;
+        public bool Limited, FullPages;      // FullPages: the pages of a book have no margins and no numbers
         public Dictionary<string, double> Appeal = new Dictionary<string, double>();
         public Pic Back;
         private Pic cover, spine, box;
@@ -704,7 +704,7 @@ namespace ItemMaker
 
         private static readonly string[] Known = { "id", "title", "title_en", "titleEn", "name_en", "name", "title_ja", "titleJa", "title_jp", "titleJp", "name_ja", "circle", "artist", "brand", "maker",
             "format", "heat", "heat_tier", "tier", "tags", "genres", "retail", "retail_price", "price", "list_price", "msrp", "wholesale", "wholesale_price", "cost",
-            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads" };
+            "hype", "popularity", "quality", "limited", "appeal", "model_from", "height", "look", "model_turn", "model_tilt", "cover_auto", "kind", "code", "finished_cards", "auto_prints", "prizes", "cards", "next_no", "from_day", "rush", "rush_days", "sale_day", "sale_days", "sale_every", "sale_off", "spreads", "full_pages" };
 
         public static Item Load(string dir, bool pictures)
         {
@@ -814,6 +814,7 @@ namespace ItemMaker
             Quality = (int?)Num(Any("quality"));
             if (Quality != null) Quality = (int)Clamp(Quality.Value, 0, 100);
             Limited = Any("limited") is bool b && b;
+            FullPages = Any("full_pages") is bool full && full;
             Model = Text(Any("model_from"));
             if (Format.Id == "goods" && Model.StartsWith("goods_key")) { Format = Format.Get(Charm.Id); Model = ""; }   // how keychains were made before version 1.2
             Series = Any("series") is Dictionary<string, object> ? null : Text(Any("series"));
@@ -967,6 +968,7 @@ namespace ItemMaker
             if (SaleEvents.For(Format)) Events.Write(o);
             // where a picture goes across two pages, so that the mod joins them at the fold
             var list = new PageList(this); List<object> spreads = list.Book ? Enumerable.Range(0, Pages.Count).Where(list.Two).Select(i => (object)(i + 1)).ToList() : new List<object>(); if (spreads.Count > 0) o["spreads"] = spreads; else o.Remove("spreads");
+            if (list.Book && FullPages) o["full_pages"] = true;
             if (Hype != null) o["hype"] = Math.Round(Hype.Value, 2);
             if (Quality != null) o["quality"] = Quality;
             if (Limited) o["limited"] = true;

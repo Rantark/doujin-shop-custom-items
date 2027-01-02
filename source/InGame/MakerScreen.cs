@@ -142,9 +142,10 @@ namespace CustomItems.Maker
             f.Add(pagesBox = Col().Gap(26).Put(Row().Put(pagesTitle, Small("Make pictures", () => Draw(new List<PictureUse> { PictureUse.Pages(Item) }, null, true, (x, at) => { foreach (string o in x) Try("", () => { Item.Pages.Add(PictureUse.Pages(Item).Crop(Pic.Load(o))); Item.PagesChanged = true; }); Touch(); ShowPages(); })).Gap(0, 6), Small("Add pictures", () => Dialogs.Choose("Choose one or more pictures", Dialogs.Pictures, true, f2 => AddPages(f2)))),
                 pagesTools = Row(true).Gap(8).Put(Small("New manga page", () => Edit(Pages.Fresh(false), PagesEdited)).Gap(0, 6, 6), Small("Picture across two pages", () => Edit(Pages.Fresh(true), PagesEdited)).Gap(0, 6, 6), readBook = Small("Read the book", ReadBook).Gap(0, 6, 6)),
                 pagesLook = Row(true).Put(new VisualElement[] { Text("All pages:", 15, false, Soft, false).Gap(8, 8, 6) }.Concat(Enumerable.Range(0, Tones.All.GetLength(0)).Select(i => (VisualElement)Small(Tones.All[i, 1], () => ToneBook(Tones.All[i, 0])).Gap(0, 6, 6))).ToArray()),
+                fullPages = Check(PageList.FullLabel, v => { Item.FullPages = v; Touch(); }, out showFull).Gap(4),
                 Col().Back(Panel).Round(8).Pad(12, 12).Gap(8).Put(pagesEmpty = Hint(""), pages = Row(true)),
                 pagesApart = Col().Gap(8).Put(pagesApartText = Hint(""), Small("Add an empty page before it", () => { if (Pages.Wrong >= 0) Pages.Blank(Pages.Wrong); PagesEdited(); }).Gap(6))));
-            pagesApart[1].style.alignSelf = Align.FlexStart;
+            fullPages.tooltip = PageList.FullTip; pagesApart[1].style.alignSelf = Align.FlexStart;
 
             height = new Auto("Height", 77, v => Math.Round(v) + " cm", 100, 1); height.Changed = () => { Item.Height = height.Value / 100; Touch(); ShowSize(); };
             f.Add(sizeBox = Col().Put(Title("Size"), height, sizeHint = Hint("").Gap(2)));
@@ -545,11 +546,11 @@ namespace CustomItems.Maker
             if (failed.Count > 0) Say("These could not be read and were left out: " + string.Join(", ", failed), false); else if (told != null) Say(told, true);
         }
 
-        private VisualElement pagesTools, pagesApart, pagesLook; private Button readBook; private Label pagesApartText;
+        private VisualElement pagesTools, pagesApart, pagesLook; private Button readBook, fullPages; private Action<bool> showFull; private Label pagesApartText;
         private PageList Pages => new PageList(Item);
         private void ShowPages()
         {
-            PageList list = Pages; pagesTools.Show(list.Book); pagesLook.Show(list.Book && Item.Pages.Count > 0); readBook.Show(Item.Pages.Count > 0); pagesApartText.text = list.Book ? list.Warning : ""; pagesApart.Show(pagesApartText.text.Length > 0);
+            PageList list = Pages; pagesTools.Show(list.Book); fullPages.Show(list.Book); showFull(Item.FullPages); pagesLook.Show(list.Book && Item.Pages.Count > 0); readBook.Show(Item.Pages.Count > 0); pagesApartText.text = list.Book ? list.Warning : ""; pagesApart.Show(pagesApartText.text.Length > 0);
             string kind = Item.Format.Pages ?? "Pages";
             pagesTitle.text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
             pagesEmpty.text = kind == "Pages" ? "Optional. Add all pages in one go, and they are put in order by file name." : "Optional. Add screenshots, and they are put in order by file name.";

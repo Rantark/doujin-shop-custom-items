@@ -63,6 +63,12 @@ namespace ItemMaker
             double x = (left ? .045 * w : w - .045 * w - w * .88) + (w * .88 - aw) / 2;
             // the halves of a picture across two pages have no margin at the fold
             int half = page.Edit is Artwork a && it.Format.Pages == "Pages" ? a.Half : 0; if (half == 1 && left && new PageList(it).Two(n - 2)) x = w - aw; else if (half == 2 && !left && new PageList(it).Two(n - 1)) x = 0;
+            if (it.FullPages && it.Format.Pages == "Pages")
+            {
+                // over the whole page, and what does not fit goes over the edges, but never over the fold
+                double k = Math.Max(w / full.PixelWidth, h / full.PixelHeight), fw = full.PixelWidth * k, fh = full.PixelHeight * k; bool joined = half == 1 && left && new PageList(it).Two(n - 2) || half == 2 && !left && new PageList(it).Two(n - 1);
+                d.PushClip(Geometry.Parse(FormattableString.Invariant($"M0,0 L{w:0.##},0 L{w:0.##},{h:0.##} L0,{h:0.##} Z"))); d.DrawImage(full, new Rect(joined ? left ? w - fw : 0 : (w - fw) / 2, (h - fh) / 2, fw, fh)); d.Pop(); return;
+            }
             d.DrawImage(full, new Rect(x, h * .035 + (h * .9 - ah) / 2, aw, ah));
             Write(d, n.ToString(), .016, left ? .075 : .925, .03, w, h);
         }

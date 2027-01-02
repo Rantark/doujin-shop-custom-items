@@ -122,6 +122,7 @@ namespace ItemMaker
             Get<Button>("NewPage").Click += (s, e) => Edit(Pages.Fresh(false), PagesEdited); Get<Button>("NewSpread").Click += (s, e) => Edit(Pages.Fresh(true), PagesEdited);
             Get<Button>("ReadBook").Click += (s, e) => ReadBook();
             for (int i = 0; i < Tones.All.GetLength(0); i++) { string k = Tones.All[i, 0]; var b = new Button { Style = (Style)res["Small"], Content = Tones.All[i, 1], Margin = new Thickness(0, 0, 6, 6) }; b.Click += (s, e) => ToneBook(k); Get<Panel>("PagesLook").Children.Add(b); }
+            var whole = Get<CheckBox>("FullPages"); whole.Content = PageList.FullLabel; whole.ToolTip = PageList.FullTip; whole.Click += (s, e) => { Item.FullPages = whole.IsChecked == true; Touch(); };
             Get<Button>("PagesFix").Click += (s, e) => { if (Pages.Wrong >= 0) Pages.Blank(Pages.Wrong); PagesEdited(); };
             entries.Make = () => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, null, true, (f, at) => AddEntries(f, PictureUse.Entry(Item)));
             entries.Cut = x => Draw(new List<PictureUse> { PictureUse.Entry(Item) }, x.Own, false, (f, at) => Try("", () => { x.Art = x.Own = Pic.Load(f[0]); Touch(); entries.Refresh(); ShowSeries(); }));
@@ -630,6 +631,7 @@ namespace ItemMaker
             Txt("PagesTitle").Text = kind + (Item.Pages.Count > 0 ? " (" + Item.Pages.Count + ")" : "");
             Txt("PagesEmpty").Text = kind == "Pages" ? "Optional. Drop the pages here in one go, and they are put in order by file name." : "Optional. Drop screenshots here, and they are put in order by file name.";
             Txt("PagesEmpty").Visibility = Item.Pages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<CheckBox>("FullPages").IsChecked = Item.FullPages; Get<CheckBox>("FullPages").Visibility = list.Book ? Visibility.Visible : Visibility.Collapsed;
             Get<FrameworkElement>("PagesTools").Visibility = list.Book ? Visibility.Visible : Visibility.Collapsed;
             Get<FrameworkElement>("PagesLook").Visibility = list.Book && Item.Pages.Count > 0 ? Visibility.Visible : Visibility.Collapsed; Get<Button>("ReadBook").Visibility = Item.Pages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Txt("PagesApartText").Text = list.Book ? list.Warning : ""; Get<FrameworkElement>("PagesApart").Visibility = Txt("PagesApartText").Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

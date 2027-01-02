@@ -323,6 +323,7 @@ namespace ItemMaker
 
     public class PageList
     {
+        public const string FullLabel = "Full pages, without margins and page numbers", FullTip = "For magazines and art books. Each picture covers its whole page. If it has another shape than the page, a little is cut off at the edges.";
         private readonly Item it; private List<Pic> P => it.Pages;
         public PageList(Item it) { this.it = it; }
         public double Aspect => PictureUse.Pages(it).Aspect;
